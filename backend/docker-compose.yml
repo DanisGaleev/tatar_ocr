@@ -1,10 +1,21 @@
 services:
+  init-data-perms:
+    image: alpine:3.21
+    user: "0:0"
+    command: ["sh", "-c", "chown -R 10001:10001 /data"]
+    volumes:
+      - tatar_ocr_data:/data
+    restart: "no"
+
   backend:
     build:
       context: ..
       dockerfile: backend/Dockerfile
     container_name: tatar_ocr_backend
     restart: unless-stopped
+    depends_on:
+      init-data-perms:
+        condition: service_completed_successfully
     ports:
       - "8000:8000"
     env_file:
