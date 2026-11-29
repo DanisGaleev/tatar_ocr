@@ -36,7 +36,7 @@ cv::Mat numpy_to_mat(const py::array& arr) {
 
 py::array mat_to_numpy(const cv::Mat& mat) {
     cv::Mat c = mat.isContinuous() ? mat : mat.clone();
-    if (c.empty()) return py::array_t<uint8_t>({0, 0});
+    if (c.empty()) return py::array_t<uint8_t>(std::vector<py::ssize_t>{0, 0});
     if (c.depth() == CV_32F) {
         std::vector<py::ssize_t> shape = (c.channels() == 1)
                                              ? std::vector<py::ssize_t>{c.rows, c.cols}

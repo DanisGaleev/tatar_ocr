@@ -1,0 +1,54 @@
+{
+  "change_id": "docker-native-ocr-and-env",
+  "default_policy": "FAIL_UNTIL_EVIDENCE",
+  "checks": [
+    {
+      "id": "AC-1",
+      "description": ".dockerignore includes native C++ sources while excluding native/build and .env secrets",
+      "status": "PASS",
+      "command": "git diff -- .dockerignore",
+      "evidence": "Whitelisted !native/, !native/CMakeLists.txt, !native/include/, !native/src/ while native/* excludes native/build/ and .env / **/.env remain excluded.",
+      "verified_at": "2026-11-29T13:43:00+03:00"
+    },
+    {
+      "id": "AC-2",
+      "description": "Docker image builds tatar_ocr_native C++20 module and loads it cleanly as non-root appuser",
+      "status": "PASS",
+      "command": "docker compose --progress plain -f backend/docker-compose.yml build && docker exec tatar_ocr_backend python -c \"import sys; sys.path.insert(0, '/app/native/build'); import tatar_ocr_native; print(tatar_ocr_native.__file__)\"",
+      "evidence": "Multi-stage python:3.12-slim-trixie build succeeded (OpenCV 4.10.0, ONNX Runtime 1.21, GCC 14.2.0); runtime import returned /app/native/build/tatar_ocr_native.cpython-312-x86_64-linux-gnu.so under non-root appuser; Windows MSVC cmake --build native\\build --config Release also exited 0.",
+      "verified_at": "2026-11-29T13:42:16+03:00"
+    },
+    {
+      "id": "AC-3",
+      "description": "backend/docker-compose.yml loads project-root ../.env without clobbering YANDEX_* vars",
+      "status": "PASS",
+      "command": "git diff -- backend/docker-compose.yml && docker exec tatar_ocr_backend python -c \"import os; print(bool(os.getenv('YANDEX_API_KEY')), bool(os.getenv('YANDEX_FOLDER_ID')), os.getenv('TASK_EXTRACTOR_MOCK_MODE'))\"",
+      "evidence": "env_file loads ../.env (required: false) with no empty YANDEX_* overrides in environment; container loaded YANDEX_API_KEY (40 chars), YANDEX_FOLDER_ID=True, TASK_EXTRACTOR_MOCK_MODE=false from root .env.",
+      "verified_at": "2026-11-29T13:40:40+03:00"
+    },
+    {
+      "id": "AC-4",
+      "description": "Local Docker container serves /health, recognizes benchmark/images/blank_01.jpg via /api/v1/submissions/recognize, and runs live /api/v1/constructor/scan-task without 503",
+      "status": "PASS",
+      "command": "docker compose -p tatar_ocr_verify -f backend/docker-compose.yml up -d --force-recreate && curl /health, /api/v1/submissions/recognize, /api/v1/submissions/recognize-base64, /api/v1/constructor/scan-task with benchmark/images/blank_01.jpg",
+      "evidence": "/health HTTP 200; /submissions/recognize & /recognize-base64 HTTP 200 (ArUco 4-Point Geometry, 32 letters, avg_confidence=97.6%, 4 questions); /constructor/scan-task HTTP 200 (live Yandex OCR + YandexGPT extracted 4 tasks, is_supported=true, confidence=0.95). Temporary container and volume torn down cleanly.",
+      "verified_at": "2026-11-29T13:41:16+03:00"
+    },
+    {
+      "id": "GATE-BACKEND",
+      "description": "Backend pytest suite passes after final edit",
+      "status": "PASS",
+      "command": ".\\.venv\\Scripts\\python.exe -m pytest backend\\tests -q",
+      "evidence": "200 passed in 25.08s",
+      "verified_at": "2026-11-29T13:42:54+03:00"
+    },
+    {
+      "id": "GATE-REVIEW",
+      "description": "Independent Fresh-Context Evaluator verdict recorded in reviews/review.md",
+      "status": "PASS",
+      "command": "invoke_subagent(research, Fresh-Context Evaluator)",
+      "evidence": "Verdict: accept-with-notes recorded in reviews/review.md; independent pytest run 200 passed; minor spec.md AC-2/AC-3 wording aligned before archival.",
+      "verified_at": "2026-11-29T13:45:00+03:00"
+    }
+  ]
+}
