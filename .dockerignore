@@ -2,6 +2,10 @@
 *
 !backend/
 !fonts/
+!pipeline_spec.json
+!models/
+models/*
+!models/tatar_ocr_v4_handwritten39_int8.onnx
 
 # Exclude test, cache, local data, and secret files inside backend/
 backend/tests/
