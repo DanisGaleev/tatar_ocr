@@ -22,8 +22,10 @@ RUN pip install --no-cache-dir uv
 COPY backend/requirements.txt /app/backend/requirements.txt
 RUN uv pip install --system -r /app/backend/requirements.txt
 
-# Copy fonts and backend source code
+# Copy fonts, SSOT pipeline spec, production ONNX manifest target, and backend source code
 COPY fonts /app/fonts
+COPY pipeline_spec.json /app/pipeline_spec.json
+COPY models/tatar_ocr_v4_handwritten39_int8.onnx /app/models/tatar_ocr_v4_handwritten39_int8.onnx
 COPY backend/app /app/backend/app
 
 # Run as non-root user with writable /data and /tmp/mplconfig
