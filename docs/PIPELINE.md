@@ -213,10 +213,7 @@ import cv2
 from blank_pipeline import BlankOCRScanner
 
 # 1. Инициализация сканера с рекомендуемой моделью v4 INT8
-scanner = BlankOCRScanner(
-    model_path="models/tatar_ocr_v4_handwritten39_int8.onnx",
-    device="cpu"
-)
+scanner = BlankOCRScanner(model_path="models/tatar_ocr_v4_handwritten39_int8.onnx", device="cpu")
 
 # 2. Обработка бланка
 img_path = Path("benchmark/images/blank_01.jpg")

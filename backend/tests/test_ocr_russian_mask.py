@@ -1,15 +1,16 @@
 import json
 from pathlib import Path
+
 import numpy as np
 import pytest
 
 from blank_pipeline import (
-    TATAR_UPPERCASE,
     RUSSIAN_UPPERCASE,
     TATAR_SPECIFIC_LETTERS,
-    build_alphabet_mask,
-    apply_language_logit_mask,
+    TATAR_UPPERCASE,
     BlankOCRScanner,
+    apply_language_logit_mask,
+    build_alphabet_mask,
 )
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -45,7 +46,7 @@ class TestOCRRussianMaskSpecAndLogits:
         assert len(ru_alpha) == 33
         assert set(ru_alpha).issubset(set(tt_alpha))
         assert set(tt_alpha) - set(ru_alpha) == {"Ә", "Ө", "Ү", "Җ", "Ң", "Һ"}
-        assert TATAR_SPECIFIC_LETTERS == {"Ә", "Ө", "Ү", "Җ", "Ң", "Һ"}
+        assert set(TATAR_SPECIFIC_LETTERS) == {"Ә", "Ө", "Ү", "Җ", "Ң", "Һ"}
 
     def test_logit_mask_zeroes_tatar_letters_and_renormalizes(self):
         mask = build_alphabet_mask(TATAR_UPPERCASE, RUSSIAN_UPPERCASE)

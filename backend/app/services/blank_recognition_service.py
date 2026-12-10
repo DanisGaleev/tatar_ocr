@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime, timezone
-from typing import Any, Optional
+from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -55,11 +55,11 @@ class BlankAutoSaveError(ValueError):
 class BlankRecognitionService:
     """Orchestrates transient blank photo recognition via C++ bridge and answer-key verification."""
 
-    def __init__(self, bridge: Optional[BlankScannerBridgeProtocol] = None):
+    def __init__(self, bridge: BlankScannerBridgeProtocol | None = None):
         self.bridge = bridge or get_blank_scanner_bridge()
 
     @staticmethod
-    def validate_image_bytes(image_bytes: bytes, mime_type: Optional[str] = None) -> None:
+    def validate_image_bytes(image_bytes: bytes, mime_type: str | None = None) -> None:
         if mime_type is not None and not mime_type.lower().startswith("image/"):
             raise BlankImageValidationError(
                 f"Invalid file content type '{mime_type}'. Must be an image (JPEG, PNG, WEBP).",
@@ -77,8 +77,8 @@ class BlankRecognitionService:
     @staticmethod
     async def _resolve_teacher_preferences(
         db: AsyncSession,
-        x_teacher_uuid: Optional[str],
-        override_threshold_pct: Optional[float],
+        x_teacher_uuid: str | None,
+        override_threshold_pct: float | None,
     ) -> tuple[GradingScale, float]:
         scale = GradingScale()
         threshold_pct = float(settings.OCR_DEFAULT_CONFIDENCE_THRESHOLD_PCT)
@@ -105,8 +105,8 @@ class BlankRecognitionService:
     @staticmethod
     async def _resolve_student(
         db: AsyncSession,
-        student_id: Optional[str],
-    ) -> Optional[StudentModel]:
+        student_id: str | None,
+    ) -> StudentModel | None:
         if not student_id:
             return None
         stmt = select(StudentModel).where(StudentModel.student_id == student_id)
@@ -116,11 +116,11 @@ class BlankRecognitionService:
     @staticmethod
     async def _resolve_test_variant(
         db: AsyncSession,
-        assignment_id: Optional[str],
+        assignment_id: str | None,
         variant: int,
         explicit_assignment: bool,
         explicit_variant: bool,
-    ) -> tuple[Optional[AssembledTestModel], Optional[dict[str, Any]], Optional[str]]:
+    ) -> tuple[AssembledTestModel | None, dict[str, Any] | None, str | None]:
         if not assignment_id:
             return None, None, None
 
@@ -136,10 +136,10 @@ class BlankRecognitionService:
 
         try:
             bundle = json.loads(test_obj.bundle_json)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError) as exc:
             msg = f"Assignment '{assignment_id}' contains invalid bundle metadata."
             if explicit_assignment:
-                raise BlankAssignmentNotFoundError(msg)
+                raise BlankAssignmentNotFoundError(msg) from exc
             return test_obj, None, msg
 
         variants = bundle.get("variants", [])
@@ -203,14 +203,14 @@ class BlankRecognitionService:
         self,
         db: AsyncSession,
         image_bytes: bytes,
-        mime_type: Optional[str] = "image/jpeg",
-        assignment_id: Optional[str] = None,
-        variant: Optional[int] = None,
-        student_id: Optional[str] = None,
-        class_id: Optional[str] = None,
-        confidence_threshold: Optional[float] = None,
+        mime_type: str | None = "image/jpeg",
+        assignment_id: str | None = None,
+        variant: int | None = None,
+        student_id: str | None = None,
+        class_id: str | None = None,
+        confidence_threshold: float | None = None,
         auto_save: bool = False,
-        x_teacher_uuid: Optional[str] = None,
+        x_teacher_uuid: str | None = None,
     ) -> RecognizeBlankResponse:
         self.validate_image_bytes(image_bytes, mime_type=mime_type)
 
@@ -231,18 +231,17 @@ class BlankRecognitionService:
             else None
         )
 
-        explicit_assignment = bool(assignment_id and assignment_id.strip())
+        cleaned_assignment_id = assignment_id.strip() if assignment_id else ""
+        explicit_assignment = bool(cleaned_assignment_id)
         explicit_variant = variant is not None
 
         resolved_assignment_id = (
-            assignment_id.strip()
+            cleaned_assignment_id
             if explicit_assignment
             else (qr_meta.assignment_id if qr_meta and qr_meta.assignment_id else None)
         )
         resolved_variant = (
-            variant
-            if variant is not None
-            else (qr_meta.variant if qr_meta and qr_meta.variant is not None else 1)
+            variant if variant is not None else (qr_meta.variant if qr_meta and qr_meta.variant is not None else 1)
         )
         resolved_student_id = (
             student_id.strip()
@@ -257,7 +256,9 @@ class BlankRecognitionService:
         )
 
         student_obj = await self._resolve_student(db, resolved_student_id)
-        resolved_class_id = class_id.strip() if class_id and class_id.strip() else (student_obj.class_id if student_obj else None)
+        resolved_class_id = (
+            class_id.strip() if class_id and class_id.strip() else (student_obj.class_id if student_obj else None)
+        )
         resolved_student_name = raw_scan.student_name or (student_obj.full_name if student_obj else "")
 
         name_cells, _ = self._build_cells(raw_scan.student_name_cells, threshold_pct)
@@ -301,13 +302,13 @@ class BlankRecognitionService:
         )
 
         is_verified = False
-        overall_score: Optional[float] = None
-        max_score: Optional[float] = None
-        score_percentage: Optional[float] = None
-        final_grade: Optional[int] = None
+        overall_score: float | None = None
+        max_score: float | None = None
+        score_percentage: float | None = None
+        final_grade: int | None = None
         questions_results: list[SubmissionQuestionResult] = []
-        submission_draft: Optional[SubmissionItem] = None
-        saved_submission_id: Optional[str] = None
+        submission_draft: SubmissionItem | None = None
+        saved_submission_id: str | None = None
 
         if test_obj is not None and variant_obj is not None:
             bundle_questions = variant_obj.get("questions", [])
@@ -338,16 +339,14 @@ class BlankRecognitionService:
                         rq.is_correct = q_ver.is_correct
                         rq.points_earned = q_ver.points_earned
 
-                questions_results = [
-                    self._to_submission_question(qv) for qv in verification.questions_results
-                ]
+                questions_results = [self._to_submission_question(qv) for qv in verification.questions_results]
 
                 submission_draft = SubmissionItem(
                     client_submission_uuid=str(uuid.uuid4()),
                     student_id=resolved_student_id or "unknown",
                     student_name=resolved_student_name or "Неизвестный ученик",
                     variant=int(variant_obj.get("variant_id", resolved_variant)),
-                    checked_at=datetime.now(timezone.utc),
+                    checked_at=datetime.now(UTC),
                     overall_score=overall_score,
                     max_score=max_score,
                     final_grade=final_grade,
@@ -355,7 +354,9 @@ class BlankRecognitionService:
                     questions_results=questions_results,
                 )
             else:
-                verification_warning = f"Variant {resolved_variant} of assignment '{resolved_assignment_id}' has no questions."
+                verification_warning = (
+                    f"Variant {resolved_variant} of assignment '{resolved_assignment_id}' has no questions."
+                )
 
         if auto_save:
             if not is_verified or submission_draft is None or not resolved_assignment_id:
@@ -375,7 +376,7 @@ class BlankRecognitionService:
                 student_id=submission_draft.student_id,
                 student_name=submission_draft.student_name,
                 variant=submission_draft.variant,
-                checked_at=submission_draft.checked_at or datetime.now(timezone.utc),
+                checked_at=submission_draft.checked_at or datetime.now(UTC),
                 overall_score=submission_draft.overall_score,
                 max_score=submission_draft.max_score,
                 final_grade=submission_draft.final_grade,

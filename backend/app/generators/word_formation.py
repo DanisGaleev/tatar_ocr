@@ -1,16 +1,17 @@
 import random
-from typing import Optional, List, Dict, Any
+from typing import Any
+
 from app.generators.base import BaseTaskGenerator, TaskDraft
+from app.generators.lexicon import (
+    ABSTRACT_NOUN_STEMS,
+    PROFESSION_STEMS,
+    VOICING_STEMS,
+)
 from app.generators.phonetics import (
     clean_word,
-    inflect_profession,
     inflect_abstract_noun,
     inflect_consonant_voicing,
-)
-from app.generators.lexicon import (
-    PROFESSION_STEMS,
-    ABSTRACT_NOUN_STEMS,
-    VOICING_STEMS,
+    inflect_profession,
 )
 
 
@@ -29,8 +30,8 @@ class NounProfessionGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
-        stems: Optional[List[str]] = None,
+        seed: int | None = None,
+        stems: list[str] | None = None,
         grade_level: int = 6,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -85,8 +86,8 @@ class AbstractNounGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
-        stems: Optional[List[str]] = None,
+        seed: int | None = None,
+        stems: list[str] | None = None,
         grade_level: int = 6,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -141,8 +142,8 @@ class ConsonantVoicingGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
-        stems: Optional[List[str]] = None,
+        seed: int | None = None,
+        stems: list[str] | None = None,
         grade_level: int = 7,
         **kwargs: Any,
     ) -> TaskDraft:

@@ -1,7 +1,8 @@
 import json
 import logging
 import re
-from typing import Optional, List, Dict, Any
+from typing import Any
+
 import httpx
 
 from app.core.config import settings
@@ -136,20 +137,21 @@ RUSSIAN_SYSTEM_PROMPT_TEMPLATE = """Ты — интеллектуальный а
 
 Отвечай ИСКЛЮЧИТЕЛЬНО валидным JSON без лишних пояснений."""
 
+
 class YandexGPTClient(BaseLLMTaskClassifier):
     def __init__(
         self,
-        api_key: Optional[str] = None,
-        folder_id: Optional[str] = None,
-        model_uri: Optional[str] = None,
-        gpt_url: Optional[str] = None,
+        api_key: str | None = None,
+        folder_id: str | None = None,
+        model_uri: str | None = None,
+        gpt_url: str | None = None,
         timeout: float = 60.0,
     ):
         self.api_key = api_key or settings.YANDEX_API_KEY
         self.folder_id = folder_id or settings.YANDEX_FOLDER_ID
         self.gpt_url = gpt_url or settings.YANDEX_GPT_URL
         self.timeout = timeout
-        
+
         # Determine model URI
         if model_uri:
             self.model_uri = model_uri
@@ -160,7 +162,7 @@ class YandexGPTClient(BaseLLMTaskClassifier):
         else:
             self.model_uri = ""
 
-    def _build_supported_types_desc(self, supported_types: List[Dict[str, str]]) -> str:
+    def _build_supported_types_desc(self, supported_types: list[dict[str, str]]) -> str:
         lines = []
         for t in supported_types:
             task_type = t.get("task_type", "")
@@ -169,7 +171,7 @@ class YandexGPTClient(BaseLLMTaskClassifier):
             lines.append(f"- {task_type} (тема: {topic_name_tt} / {topic_tag})")
         return "\n".join(lines)
 
-    def _extract_json_from_text(self, text: str) -> Dict[str, Any]:
+    def _extract_json_from_text(self, text: str) -> dict[str, Any]:
         cleaned = text.strip()
 
         # 1. First attempt: match markdown code block ```json ... ```
@@ -211,8 +213,8 @@ class YandexGPTClient(BaseLLMTaskClassifier):
     async def classify_and_extract(
         self,
         ocr_text: str,
-        supported_types: List[Dict[str, str]],
-        grade_hint: Optional[int] = None,
+        supported_types: list[dict[str, str]],
+        grade_hint: int | None = None,
         language: str = "tt",
     ) -> ExtractedTaskResult:
         if not self.api_key:
@@ -225,7 +227,7 @@ class YandexGPTClient(BaseLLMTaskClassifier):
         system_prompt = template.format(supported_types_description=types_desc)
         default_grade = 3 if language == "ru" else 7
 
-        user_content = f"Распознанный текст задания с фото:\n\"\"\"\n{ocr_text}\n\"\"\""
+        user_content = f'Распознанный текст задания с фото:\n"""\n{ocr_text}\n"""'
         if grade_hint:
             user_content += f"\nПодсказка класса от учителя: {grade_hint} класс"
 
@@ -260,7 +262,9 @@ class YandexGPTClient(BaseLLMTaskClassifier):
                 raise RuntimeError(f"YandexGPT HTTP {exc.response.status_code}: {err_detail}") from exc
             except httpx.TimeoutException as exc:
                 logger.error("YandexGPT request timed out after %s seconds", self.timeout)
-                raise RuntimeError(f"YandexGPT timeout: запрос превысил лимит ожидания ({self.timeout}с). Попробуйте еще раз.") from exc
+                raise RuntimeError(
+                    f"YandexGPT timeout: запрос превысил лимит ожидания ({self.timeout}с). Попробуйте еще раз."
+                ) from exc
             except Exception as exc:
                 err_msg = str(exc) or repr(exc) or type(exc).__name__
                 logger.error("YandexGPT connection error: %s (%s)", type(exc).__name__, err_msg)
@@ -275,7 +279,7 @@ class YandexGPTClient(BaseLLMTaskClassifier):
 
         parsed = self._extract_json_from_text(raw_llm_text)
 
-        def _safe_int(val: Any) -> Optional[int]:
+        def _safe_int(val: Any) -> int | None:
             if val is None or isinstance(val, bool):
                 return None
             try:
@@ -294,7 +298,7 @@ class YandexGPTClient(BaseLLMTaskClassifier):
             confidence = 0.9
 
         raw_items = parsed.get("items", [])
-        sub_items: List[ExtractedTaskSubItem] = []
+        sub_items: list[ExtractedTaskSubItem] = []
 
         if isinstance(raw_items, list) and raw_items:
             for it in raw_items:
@@ -305,7 +309,9 @@ class YandexGPTClient(BaseLLMTaskClassifier):
                             prompt_tt=str(it.get("prompt_tt")),
                             expected_answer=str(it.get("expected_answer")),
                             cell_count=_safe_int(it.get("cell_count")),
-                            grade_level=_safe_int(it["grade_level"]) if "grade_level" in it else (grade_hint or default_grade),
+                            grade_level=_safe_int(it["grade_level"])
+                            if "grade_level" in it
+                            else (grade_hint or default_grade),
                             topic_tag=it.get("topic_tag") or parsed.get("topic_tag"),
                             topic_name_tt=it.get("topic_name_tt") or parsed.get("topic_name_tt"),
                         )

@@ -12,39 +12,37 @@ End-to-end reproducible training pipeline for Tatar OCR v3:
 - Zero test data leakage: benchmark/images/blank_*.jpg are strictly held out.
 """
 
+import copy
+import json
 import os
 import sys
-import copy
 import time
-import json
-import random
 from pathlib import Path
+
+import torch
+import torch.nn as nn
+from torch.optim.adamw import AdamW
+from torch.optim.lr_scheduler import CosineAnnealingLR
+from torch.utils.data import DataLoader
 
 WORKSPACE_DIR = Path(__file__).resolve().parent.parent
 if str(WORKSPACE_DIR) not in sys.path:
     sys.path.insert(0, str(WORKSPACE_DIR))
 
-import numpy as np
-import cv2
-from PIL import Image
-import torch
-import torch.nn as nn
-from torch.utils.data import DataLoader
-
-from v3.architecture import (
+from tatar_ocr_augmentation import TATAR_UPPERCASE  # noqa: E402
+from v3.architecture import (  # noqa: E402
     TatarOCRNetV3,
     TatarOCRNetV3_MultiScale,
     TatarOCRNetV3_ResSE,
     count_parameters,
 )
-from v3.dataset import (
+from v3.dataset import (  # noqa: E402
+    ConfusionAwareLoss,
     RealDatasetV3,
     SyntheticDatasetV3,
     load_real_samples,
-    ConfusionAwareLoss,
 )
-from v3.evaluate_blanks import evaluate_model_on_blanks
-from tatar_ocr_augmentation import TATAR_UPPERCASE
+from v3.evaluate_blanks import evaluate_model_on_blanks  # noqa: E402
 
 
 def recalibrate_bn(model: nn.Module, loader_a, loader_b, device, num_batches: int = 40):
@@ -67,8 +65,7 @@ def recalibrate_bn(model: nn.Module, loader_a, loader_b, device, num_batches: in
 
 def export_onnx_models(model: nn.Module, fp32_path: Path, int8_path: Path):
     """Exports FP32 and quantized INT8 ONNX models."""
-    import onnx
-    from onnxruntime.quantization import quantize_dynamic, QuantType
+    from onnxruntime.quantization import QuantType, quantize_dynamic
 
     model.eval()
     model_cpu = copy.deepcopy(model).to("cpu")
@@ -85,12 +82,13 @@ def export_onnx_models(model: nn.Module, fp32_path: Path, int8_path: Path):
         opset_version=14,
     )
     fp32_size_kb = os.path.getsize(fp32_path) / 1024.0
-    print(f"  ✓ Exported FP32 ONNX: {fp32_path} ({fp32_size_kb:.1f} KB / {fp32_size_kb/1024:.2f} MB)")
+    print(f"  ✓ Exported FP32 ONNX: {fp32_path} ({fp32_size_kb:.1f} KB / {fp32_size_kb / 1024:.2f} MB)")
 
     # Dynamic INT8 Quantization
     prep_path = fp32_path.parent / f"{fp32_path.stem}_prep.onnx"
     try:
         from onnxruntime.quantization.shape_inference import quant_pre_process
+
         quant_pre_process(str(fp32_path), str(prep_path), skip_symbolic_shape=False)
         src_for_quant = str(prep_path)
     except Exception:
@@ -105,7 +103,7 @@ def export_onnx_models(model: nn.Module, fp32_path: Path, int8_path: Path):
         os.remove(prep_path)
 
     int8_size_kb = os.path.getsize(int8_path) / 1024.0
-    print(f"  ✓ Exported INT8 ONNX: {int8_path} ({int8_size_kb:.1f} KB / {int8_size_kb/1024:.2f} MB)")
+    print(f"  ✓ Exported INT8 ONNX: {int8_path} ({int8_size_kb:.1f} KB / {int8_size_kb / 1024:.2f} MB)")
 
 
 def run_v3_full_training(
@@ -131,7 +129,7 @@ def run_v3_full_training(
         model = TatarOCRNetV3(num_classes=len(TATAR_UPPERCASE))
 
     params = count_parameters(model)
-    print(f"Model Parameters: {params:,} (Weights: ~{params * 4 / (1024*1024):.2f} MB)")
+    print(f"Model Parameters: {params:,} (Weights: ~{params * 4 / (1024 * 1024):.2f} MB)")
     model = model.to(device)
 
     # 2. Datasets
@@ -142,7 +140,9 @@ def run_v3_full_training(
 
     synth_phase1_ds = SyntheticDatasetV3(TATAR_UPPERCASE, epoch_size=15600, is_train=True, seed=101)
     synth_phase2_ds = SyntheticDatasetV3(TATAR_UPPERCASE, epoch_size=4500, is_train=True, seed=202)
-    real_val_loader = DataLoader(real_val_ds, batch_size=batch_size, shuffle=False, num_workers=4, pin_memory=(device.type == "cuda"))
+    real_val_loader = DataLoader(
+        real_val_ds, batch_size=batch_size, shuffle=False, num_workers=4, pin_memory=(device.type == "cuda")
+    )
 
     # -----------------------------------------------------------------------
     # PHASE 1: Synthetic Pre-training
@@ -157,11 +157,11 @@ def run_v3_full_training(
         drop_last=True,
         num_workers=12,
         pin_memory=(device.type == "cuda"),
-        persistent_workers=True
+        persistent_workers=True,
     )
     criterion_ce = nn.CrossEntropyLoss(label_smoothing=0.02)
-    opt_p1 = torch.optim.AdamW(model.parameters(), lr=2e-3, weight_decay=1e-4)
-    sched_p1 = torch.optim.lr_scheduler.CosineAnnealingLR(opt_p1, T_max=synth_epochs, eta_min=1e-5)
+    opt_p1 = AdamW(model.parameters(), lr=2e-3, weight_decay=1e-4)
+    sched_p1 = CosineAnnealingLR(opt_p1, T_max=synth_epochs, eta_min=1e-5)  # type: ignore[arg-type]  # torch 2.4.1 unannotated eta_min=0
 
     for epoch in range(1, synth_epochs + 1):
         model.train()
@@ -193,7 +193,9 @@ def run_v3_full_training(
                 v_tot += len(vy)
         val_acc = (v_corr / max(1, v_tot)) * 100.0
 
-        print(f"  [Phase 1] Epoch {epoch:2d}/{synth_epochs} | Loss: {tot_loss/count:.4f} | Synth Acc: {train_acc:5.1f}% | Real Val Acc: {val_acc:5.1f}% | {ep_time:.1f}s")
+        print(
+            f"  [Phase 1] Epoch {epoch:2d}/{synth_epochs} | Loss: {tot_loss / count:.4f} | Synth Acc: {train_acc:5.1f}% | Real Val Acc: {val_acc:5.1f}% | {ep_time:.1f}s"
+        )
 
     # Snapshot Phase 1 weights for WiSE-FT
     theta_synth = copy.deepcopy(model.state_dict())
@@ -211,7 +213,7 @@ def run_v3_full_training(
         drop_last=True,
         num_workers=6,
         pin_memory=(device.type == "cuda"),
-        persistent_workers=True
+        persistent_workers=True,
     )
     synth_p2_loader = DataLoader(
         synth_phase2_ds,
@@ -220,12 +222,12 @@ def run_v3_full_training(
         drop_last=True,
         num_workers=6,
         pin_memory=(device.type == "cuda"),
-        persistent_workers=True
+        persistent_workers=True,
     )
 
     criterion_confusion = ConfusionAwareLoss(TATAR_UPPERCASE, smoothing=0.03, rival_weight=0.50).to(device)
-    opt_p2 = torch.optim.AdamW(model.parameters(), lr=4e-4, weight_decay=2e-4)
-    sched_p2 = torch.optim.lr_scheduler.CosineAnnealingLR(opt_p2, T_max=fine_epochs, eta_min=5e-6)
+    opt_p2 = AdamW(model.parameters(), lr=4e-4, weight_decay=2e-4)
+    sched_p2 = CosineAnnealingLR(opt_p2, T_max=fine_epochs, eta_min=5e-6)  # type: ignore[arg-type]  # torch 2.4.1 unannotated eta_min=0
 
     best_val_acc = 0.0
     best_weights = None
@@ -273,7 +275,9 @@ def run_v3_full_training(
             best_val_acc = val_acc
             best_weights = copy.deepcopy(model.state_dict())
 
-        print(f"  [Phase 2] Epoch {epoch:2d}/{fine_epochs} | Loss: {tot_loss/count:.4f} | Train Acc: {train_acc:5.1f}% | Real Val Acc: {val_acc:5.1f}% (Best: {best_val_acc:5.1f}%) | {ep_time:.1f}s")
+        print(
+            f"  [Phase 2] Epoch {epoch:2d}/{fine_epochs} | Loss: {tot_loss / count:.4f} | Train Acc: {train_acc:5.1f}% | Real Val Acc: {val_acc:5.1f}% (Best: {best_val_acc:5.1f}%) | {ep_time:.1f}s"
+        )
 
     # -----------------------------------------------------------------------
     # PHASE 3: WiSE-FT Weight Ensembling + BN Recalibration
@@ -284,7 +288,7 @@ def run_v3_full_training(
     alpha = 0.65  # 65% finetuned real weights + 35% synthetic foundation
     theta_fine = best_weights if best_weights is not None else model.state_dict()
     theta_wise = {}
-    for k in theta_synth.keys():
+    for k in theta_synth:
         if theta_synth[k].dtype.is_floating_point:
             theta_wise[k] = (1.0 - alpha) * theta_synth[k] + alpha * theta_fine[k]
         else:
@@ -319,7 +323,7 @@ def run_v3_full_training(
 
     torch.save(model.state_dict(), str(pth_path))
     pth_size_kb = os.path.getsize(pth_path) / 1024.0
-    print(f"  ✓ Saved PyTorch Checkpoint: {pth_path} ({pth_size_kb:.1f} KB / {pth_size_kb/1024:.2f} MB)")
+    print(f"  ✓ Saved PyTorch Checkpoint: {pth_path} ({pth_size_kb:.1f} KB / {pth_size_kb / 1024:.2f} MB)")
 
     export_onnx_models(model, fp32_path, int8_path)
 
@@ -355,6 +359,7 @@ def run_v3_full_training(
 
 if __name__ == "__main__":
     import argparse
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--arch", type=str, default="MultiScale", choices=["ResSE", "MultiScale"])
     parser.add_argument("--synth-epochs", type=int, default=12)

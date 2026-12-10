@@ -4,24 +4,20 @@ Unified evaluation suite for Tatar Blank OCR models on the 12 canonical blanks.
 Supports PyTorch models (.pth / nn.Module) and ONNX models (FP32 / INT8).
 """
 
-import os
-import sys
 import json
+import sys
 import time
 from pathlib import Path
-from typing import Union, Dict, Any, List
+from typing import Any
+
+import torch
+import torch.nn as nn
 
 WORKSPACE_DIR = Path(__file__).resolve().parent.parent
 if str(WORKSPACE_DIR) not in sys.path:
     sys.path.insert(0, str(WORKSPACE_DIR))
 
-import numpy as np
-import cv2
-import torch
-import torch.nn as nn
-
-from blank_pipeline import BlankOCRScanner
-from tatar_ocr_augmentation import TATAR_UPPERCASE
+from blank_pipeline import BlankOCRScanner  # noqa: E402
 
 TATAR_SPECIFIC = ["Ә", "Ө", "Ү", "Җ", "Ң", "Һ"]
 
@@ -43,29 +39,29 @@ def levenshtein(s1: str, s2: str) -> int:
     return prev[-1]
 
 
-def load_canonical_ground_truth(gt_dir: Union[str, Path] = None) -> Dict[str, Any]:
+def load_canonical_ground_truth(gt_dir: str | Path | None = None) -> dict[str, Any]:
     if gt_dir is None:
         gt_dir = WORKSPACE_DIR / "benchmark" / "ground_truth"
     gt_dir = Path(gt_dir)
     gt_all_file = gt_dir / "ground_truth_all.json"
     if gt_all_file.exists():
-        with open(gt_all_file, "r", encoding="utf-8") as f:
+        with open(gt_all_file, encoding="utf-8") as f:
             return json.load(f)
 
     gt_map = {}
     for jf in sorted(gt_dir.glob("blank_*.json")):
-        with open(jf, "r", encoding="utf-8") as f:
+        with open(jf, encoding="utf-8") as f:
             data = json.load(f)
             gt_map[jf.stem] = data
     return gt_map
 
 
 def evaluate_model_on_blanks(
-    model_or_path: Union[str, Path, nn.Module],
-    images_dir: Union[str, Path] = None,
+    model_or_path: str | Path | nn.Module,
+    images_dir: str | Path | None = None,
     device: str = "cpu",
-    verbose: bool = True
-) -> Dict[str, Any]:
+    verbose: bool = True,
+) -> dict[str, Any]:
     """
     Evaluates a model (pth path, onnx path, or torch nn.Module) on the 12 canonical test blanks.
     """
@@ -81,13 +77,14 @@ def evaluate_model_on_blanks(
         scanner = BlankOCRScanner(device=device)
         scanner.is_onnx = False
         scanner.session = None
-        scanner.model = model_or_path.to(torch.device(device))
-        scanner.model.eval()
+        loaded_model = model_or_path.to(torch.device(device))
+        loaded_model.eval()
+        scanner.model = loaded_model
     else:
         raise ValueError(f"Unsupported model type: {type(model_or_path)}")
 
     gt_data = load_canonical_ground_truth()
-    blank_images = sorted([p for p in images_dir.iterdir() if p.suffix.lower() in ('.jpg', '.jpeg', '.png')])
+    blank_images = sorted([p for p in images_dir.iterdir() if p.suffix.lower() in (".jpg", ".jpeg", ".png")])
 
     total_chars = 0
     correct_chars = 0
@@ -147,7 +144,9 @@ def evaluate_model_on_blanks(
                 is_gt_empty = gt_cell.get("is_empty", False)
                 gt_char = gt_cell.get("char", "")
 
-                pred_cell = pred_cells[idx] if idx < len(pred_cells) else {"is_empty": True, "char": " ", "confidence": 0.0}
+                pred_cell = (
+                    pred_cells[idx] if idx < len(pred_cells) else {"is_empty": True, "char": " ", "confidence": 0.0}
+                )
                 is_pred_empty = pred_cell.get("is_empty", False)
                 pred_char = pred_cell.get("char", " ").strip()
                 pred_conf = pred_cell.get("confidence", 0.0)
@@ -177,7 +176,7 @@ def evaluate_model_on_blanks(
                             "pos": idx + 1,
                             "gt": gt_char,
                             "pred": pred_char if not is_pred_empty else "<EMPTY>",
-                            "conf": round(float(pred_conf), 1)
+                            "conf": round(float(pred_conf), 1),
                         }
                         errors.append(err_entry)
                         if pred_conf >= 80.0:
@@ -197,7 +196,11 @@ def evaluate_model_on_blanks(
 
     prec_empty = round(empty_correct / max(1, empty_correct + fp_empty) * 100.0, 2)
     rec_empty = round(empty_correct / max(1, empty_total) * 100.0, 2)
-    f1_empty = round(2 * prec_empty * rec_empty / max(1e-5, prec_empty + rec_empty), 2) if (prec_empty + rec_empty) > 0 else 0.0
+    f1_empty = (
+        round(2 * prec_empty * rec_empty / max(1e-5, prec_empty + rec_empty), 2)
+        if (prec_empty + rec_empty) > 0
+        else 0.0
+    )
 
     ztsr = round(zero_touch_sheets / max(1, total_sheets) * 100.0, 2)
     mcps = round(total_lev_edits / max(1, total_sheets), 2)
@@ -211,7 +214,7 @@ def evaluate_model_on_blanks(
     r_tatar = round(total_tatar_corr / max(1, total_tatar_chars) * 100.0, 2)
 
     tatar_breakdown = {
-        ch: f"{tatar_correct[ch]}/{tatar_totals[ch]} ({(tatar_correct[ch]/max(1, tatar_totals[ch])*100):.1f}%)"
+        ch: f"{tatar_correct[ch]}/{tatar_totals[ch]} ({(tatar_correct[ch] / max(1, tatar_totals[ch]) * 100):.1f}%)"
         for ch in TATAR_SPECIFIC
     }
 
@@ -267,6 +270,7 @@ def evaluate_model_on_blanks(
 
 if __name__ == "__main__":
     import argparse
+
     parser = argparse.ArgumentParser(description="Evaluate OCR model on 12 Blanks")
     parser.add_argument("--model", type=str, default="models/tatar_ocr_v2_handwritten39_int8.onnx")
     parser.add_argument("--device", type=str, default="cpu")

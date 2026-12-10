@@ -2,11 +2,12 @@ import base64
 import binascii
 import json
 import uuid
-from typing import Optional, List, Dict, Any, Tuple
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from typing import Any
+
 from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, UploadFile, status
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.teacher_scope import assert_class_access, normalize_teacher_uuid
@@ -22,9 +23,9 @@ from app.schemas.submission import (
     RecognizeBlankResponse,
     SingleSubmissionSaveRequest,
     SingleSubmissionSaveResponse,
+    SubmissionCellResult,
     SubmissionItem,
     SubmissionQuestionResult,
-    SubmissionCellResult,
 )
 from app.services.blank_recognition_service import (
     BlankAssignmentNotFoundError,
@@ -41,11 +42,11 @@ from app.services.blank_scanner_bridge import (
 router = APIRouter(prefix="/submissions", tags=["Submissions Ingestion"])
 
 
-def _normalize_utc_naive(dt: Optional[datetime]) -> datetime:
+def _normalize_utc_naive(dt: datetime | None) -> datetime:
     if dt is None:
-        return datetime.now(timezone.utc).replace(tzinfo=None)
+        return datetime.now(UTC).replace(tzinfo=None)
     if dt.tzinfo is not None:
-        return dt.astimezone(timezone.utc).replace(tzinfo=None)
+        return dt.astimezone(UTC).replace(tzinfo=None)
     return dt
 
 
@@ -97,8 +98,8 @@ async def _load_submission_context(
     db: AsyncSession,
     assignment_id: str,
     class_id: str,
-    x_teacher_uuid: Optional[str],
-) -> Tuple[Dict[int, Dict[str, Any]], Dict[str, StudentModel], GradingScale, str]:
+    x_teacher_uuid: str | None,
+) -> tuple[dict[int, dict[str, Any]], dict[str, StudentModel], GradingScale, str]:
     test_obj = (
         await db.execute(select(AssembledTestModel).where(AssembledTestModel.test_id == assignment_id))
     ).scalar_one_or_none()
@@ -116,15 +117,11 @@ async def _load_submission_context(
             detail=f"Corrupted test bundle JSON for '{assignment_id}'.",
         ) from exc
 
-    variants_by_id: Dict[int, Dict[str, Any]] = {
-        int(v["variant_id"]): v
-        for v in bundle_dict.get("variants", [])
-        if v.get("variant_id") is not None
+    variants_by_id: dict[int, dict[str, Any]] = {
+        int(v["variant_id"]): v for v in bundle_dict.get("variants", []) if v.get("variant_id") is not None
     }
 
-    cls_obj = (
-        await db.execute(select(ClassModel).where(ClassModel.class_id == class_id))
-    ).scalar_one_or_none()
+    cls_obj = (await db.execute(select(ClassModel).where(ClassModel.class_id == class_id))).scalar_one_or_none()
     if not cls_obj:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -134,9 +131,7 @@ async def _load_submission_context(
     norm_teacher_uuid = normalize_teacher_uuid(x_teacher_uuid)
     assert_class_access(cls_obj, norm_teacher_uuid)
 
-    students = (
-        await db.execute(select(StudentModel).where(StudentModel.class_id == class_id))
-    ).scalars().all()
+    students = (await db.execute(select(StudentModel).where(StudentModel.class_id == class_id))).scalars().all()
     student_map = {s.student_id: s for s in students}
 
     teacher_uuid = norm_teacher_uuid or cls_obj.teacher_uuid
@@ -158,10 +153,10 @@ async def _load_submission_context(
 
 def _recalculate_submission(
     item: SubmissionItem,
-    variants_by_id: Dict[int, Dict[str, Any]],
+    variants_by_id: dict[int, dict[str, Any]],
     grading_scale: GradingScale,
     language: str = "tt",
-) -> Tuple[float, float, int, int, str]:
+) -> tuple[float, float, int, int, str]:
     variant_dict = variants_by_id.get(item.variant)
     if not variant_dict:
         raise HTTPException(
@@ -191,12 +186,7 @@ def _recalculate_submission(
                 detail=str(exc),
             ) from exc
 
-        override_count = sum(
-            1
-            for q in verified.questions_results
-            for c in q.cells
-            if c.teacher_override is not None
-        )
+        override_count = sum(1 for q in verified.questions_results for c in q.cells if c.teacher_override is not None)
         reviewed_flags = override_count if override_count > 0 else item.teacher_reviewed_flags
         questions_json = json.dumps(
             [q.model_dump() for q in verified.questions_results],
@@ -226,13 +216,13 @@ async def _upsert_verified_submission(
     assignment_id: str,
     class_id: str,
     item: SubmissionItem,
-    variants_by_id: Dict[int, Dict[str, Any]],
-    student_map: Dict[str, StudentModel],
+    variants_by_id: dict[int, dict[str, Any]],
+    student_map: dict[str, StudentModel],
     grading_scale: GradingScale,
     language: str = "tt",
-    batch_by_uuid: Optional[Dict[str, SubmissionModel]] = None,
-    batch_by_student: Optional[Dict[Tuple[str, str, str], SubmissionModel]] = None,
-) -> Tuple[SubmissionModel, bool]:
+    batch_by_uuid: dict[str, SubmissionModel] | None = None,
+    batch_by_student: dict[tuple[str, str, str], SubmissionModel] | None = None,
+) -> tuple[SubmissionModel, bool]:
     student_obj = student_map.get(item.student_id)
     if not student_obj:
         raise HTTPException(
@@ -248,15 +238,13 @@ async def _upsert_verified_submission(
     client_uuid = raw_uuid or str(uuid.uuid4())
     student_key = (assignment_id, class_id, item.student_id)
 
-    sub_obj: Optional[SubmissionModel] = None
+    sub_obj: SubmissionModel | None = None
     if raw_uuid:
         if batch_by_uuid is not None and raw_uuid in batch_by_uuid:
             sub_obj = batch_by_uuid[raw_uuid]
         else:
             sub_obj = (
-                await db.execute(
-                    select(SubmissionModel).where(SubmissionModel.client_submission_uuid == raw_uuid)
-                )
+                await db.execute(select(SubmissionModel).where(SubmissionModel.client_submission_uuid == raw_uuid))
             ).scalar_one_or_none()
 
         if sub_obj and (sub_obj.assignment_id, sub_obj.class_id, sub_obj.student_id) != student_key:
@@ -326,7 +314,7 @@ async def _upsert_verified_submission(
 )
 async def batch_sync_submissions(
     payload: BatchSyncSubmissionsRequest,
-    x_teacher_uuid: Optional[str] = Header(None, alias="X-Teacher-UUID"),
+    x_teacher_uuid: str | None = Header(None, alias="X-Teacher-UUID"),
     db: AsyncSession = Depends(get_db),
 ):
     variants_by_id, student_map, grading_scale, language = await _load_submission_context(
@@ -335,8 +323,8 @@ async def batch_sync_submissions(
 
     inserted_count = 0
     updated_count = 0
-    batch_by_uuid: Dict[str, SubmissionModel] = {}
-    batch_by_student: Dict[Tuple[str, str, str], SubmissionModel] = {}
+    batch_by_uuid: dict[str, SubmissionModel] = {}
+    batch_by_student: dict[tuple[str, str, str], SubmissionModel] = {}
 
     for item in payload.submissions:
         _, is_new = await _upsert_verified_submission(
@@ -375,7 +363,7 @@ async def batch_sync_submissions(
 )
 async def save_single_submission(
     payload: SingleSubmissionSaveRequest,
-    x_teacher_uuid: Optional[str] = Header(None, alias="X-Teacher-UUID"),
+    x_teacher_uuid: str | None = Header(None, alias="X-Teacher-UUID"),
     db: AsyncSession = Depends(get_db),
 ):
     variants_by_id, student_map, grading_scale, language = await _load_submission_context(
@@ -399,23 +387,21 @@ async def save_single_submission(
 
 @router.get(
     "",
-    response_model=List[SubmissionItem],
+    response_model=list[SubmissionItem],
     summary="Query Submissions",
 )
 async def query_submissions(
-    class_id: Optional[str] = Query(None, description="Filter by class ID"),
-    assignment_id: Optional[str] = Query(None, description="Filter by assignment ID"),
-    student_id: Optional[str] = Query(None, description="Filter by student ID"),
-    x_teacher_uuid: Optional[str] = Header(None, alias="X-Teacher-UUID"),
+    class_id: str | None = Query(None, description="Filter by class ID"),
+    assignment_id: str | None = Query(None, description="Filter by assignment ID"),
+    student_id: str | None = Query(None, description="Filter by student ID"),
+    x_teacher_uuid: str | None = Header(None, alias="X-Teacher-UUID"),
     db: AsyncSession = Depends(get_db),
 ):
     teacher_uuid = normalize_teacher_uuid(x_teacher_uuid)
     stmt = select(SubmissionModel)
     if teacher_uuid:
         if class_id:
-            cls_obj = (
-                await db.execute(select(ClassModel).where(ClassModel.class_id == class_id))
-            ).scalar_one_or_none()
+            cls_obj = (await db.execute(select(ClassModel).where(ClassModel.class_id == class_id))).scalar_one_or_none()
             if cls_obj:
                 assert_class_access(cls_obj, teacher_uuid)
         stmt = stmt.join(ClassModel, SubmissionModel.class_id == ClassModel.class_id).where(
@@ -439,14 +425,14 @@ async def _run_blank_recognition(
     service: BlankRecognitionService,
     db: AsyncSession,
     image_bytes: bytes,
-    mime_type: Optional[str],
-    assignment_id: Optional[str],
-    variant: Optional[int],
-    student_id: Optional[str],
-    class_id: Optional[str],
-    confidence_threshold: Optional[float],
+    mime_type: str | None,
+    assignment_id: str | None,
+    variant: int | None,
+    student_id: str | None,
+    class_id: str | None,
+    confidence_threshold: float | None,
     auto_save: bool,
-    x_teacher_uuid: Optional[str],
+    x_teacher_uuid: str | None,
 ) -> RecognizeBlankResponse:
     try:
         return await service.recognize_and_verify(
@@ -486,13 +472,17 @@ async def _run_blank_recognition(
 )
 async def recognize_blank_photo(
     file: UploadFile = File(..., description="Photo of a filled A4 test blank (JPEG, PNG, WEBP)"),
-    assignment_id: Optional[str] = Query(None, description="Optional assignment ID overriding QR code"),
-    variant: Optional[int] = Query(None, ge=1, le=10, description="Optional variant overriding QR code"),
-    student_id: Optional[str] = Query(None, description="Optional student ID"),
-    class_id: Optional[str] = Query(None, description="Optional class ID (required when auto_save=true without student link)"),
-    confidence_threshold: Optional[float] = Query(None, ge=0.0, le=100.0, description="Optional review threshold (0-100%)"),
+    assignment_id: str | None = Query(None, description="Optional assignment ID overriding QR code"),
+    variant: int | None = Query(None, ge=1, le=10, description="Optional variant overriding QR code"),
+    student_id: str | None = Query(None, description="Optional student ID"),
+    class_id: str | None = Query(
+        None, description="Optional class ID (required when auto_save=true without student link)"
+    ),
+    confidence_threshold: float | None = Query(
+        None, ge=0.0, le=100.0, description="Optional review threshold (0-100%)"
+    ),
     auto_save: bool = Query(False, description="Persist verified submission immediately into DB"),
-    x_teacher_uuid: Optional[str] = Header(None, alias="X-Teacher-UUID"),
+    x_teacher_uuid: str | None = Header(None, alias="X-Teacher-UUID"),
     db: AsyncSession = Depends(get_db),
     service: BlankRecognitionService = Depends(get_blank_recognition_service),
 ):
@@ -520,7 +510,7 @@ async def recognize_blank_photo(
 )
 async def recognize_blank_photo_base64(
     payload: RecognizeBlankRequestBase64,
-    x_teacher_uuid: Optional[str] = Header(None, alias="X-Teacher-UUID"),
+    x_teacher_uuid: str | None = Header(None, alias="X-Teacher-UUID"),
     db: AsyncSession = Depends(get_db),
     service: BlankRecognitionService = Depends(get_blank_recognition_service),
 ):

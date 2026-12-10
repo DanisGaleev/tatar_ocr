@@ -1,6 +1,7 @@
 """Diagnostic, annotation, border-suppression, and benchmark export tools for BlankOCRScanner."""
 
 import argparse
+import io
 import json
 import sys
 from pathlib import Path
@@ -137,6 +138,7 @@ def suppress_grid_borders(
     if name_cells is None or question_rows is None:
         if scanner is None:
             from blank_pipeline import BlankOCRScanner
+
             scanner = BlankOCRScanner()
         name_cells, question_rows = scanner.extract_cells(rectified_bgr)
 
@@ -221,6 +223,7 @@ def export_benchmark_predictions(images_dir, output_path, scanner=None):
     """Run OCR across a directory of blank images and write per-image and combined JSON."""
     if scanner is None:
         from blank_pipeline import BlankOCRScanner
+
         scanner = BlankOCRScanner()
 
     images_path = Path(images_dir)
@@ -242,17 +245,19 @@ def export_benchmark_predictions(images_dir, output_path, scanner=None):
         image_id = img_p.stem
         print(f"Processing {img_p.name} ...")
         raw = scanner.process_image(img_p, annotate=False)
-        payload = sanitize_json({
-            "image_id": image_id,
-            "pipeline": "python_blank_pipeline",
-            "rectification_method": raw.get("rectification_method", "unknown"),
-            "student_name": {
-                "text": raw.get("student_name", ""),
-                "cells": raw.get("student_name_cells", []),
-            },
-            "questions": raw.get("questions", []),
-            "stats": raw.get("stats", {}),
-        })
+        payload = sanitize_json(
+            {
+                "image_id": image_id,
+                "pipeline": "python_blank_pipeline",
+                "rectification_method": raw.get("rectification_method", "unknown"),
+                "student_name": {
+                    "text": raw.get("student_name", ""),
+                    "cells": raw.get("student_name_cells", []),
+                },
+                "questions": raw.get("questions", []),
+                "stats": raw.get("stats", {}),
+            }
+        )
         predictions_map[image_id] = payload
 
         with open(out_dir / f"{image_id}.json", "w", encoding="utf-8") as f:
@@ -266,7 +271,7 @@ def export_benchmark_predictions(images_dir, output_path, scanner=None):
 
 def main():
     """CLI entry point for exporting benchmark OCR predictions."""
-    if hasattr(sys.stdout, "reconfigure"):
+    if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
 
     parser = argparse.ArgumentParser(description="Tatar Blank OCR Scanner Benchmark Exporter")
@@ -282,6 +287,7 @@ def main():
     args = parser.parse_args()
 
     from blank_pipeline import BlankOCRScanner
+
     scanner = BlankOCRScanner(model_path=args.model, device=args.device)
     export_benchmark_predictions(args.images_dir, args.output, scanner=scanner)
 

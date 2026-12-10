@@ -13,39 +13,39 @@ Fine-tuning Tatar OCR Net v4 (MultiScale architecture):
 - Exports to PyTorch (.pth), ONNX FP32, and Quantized ONNX INT8
 """
 
-import os
-import sys
 import copy
-import time
 import json
+import os
 import random
+import sys
+import time
 from pathlib import Path
-from typing import Dict, Any, List, Tuple
+
+import cv2
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from PIL import Image
+from torch.optim.adamw import AdamW
+from torch.optim.lr_scheduler import CosineAnnealingLR
+from torch.utils.data import DataLoader, Dataset
 
 WORKSPACE_DIR = Path(__file__).resolve().parent.parent
 if str(WORKSPACE_DIR) not in sys.path:
     sys.path.insert(0, str(WORKSPACE_DIR))
 
-import numpy as np
-import cv2
-from PIL import Image
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
-from torch.utils.data import DataLoader, Dataset
-
-from v3.architecture import (
+from tatar_ocr_augmentation import TATAR_UPPERCASE  # noqa: E402
+from v3.architecture import (  # noqa: E402
     TatarOCRNetV3_MultiScale,
     count_parameters,
 )
-from v3.dataset import (
-    RealDatasetV3,
+from v3.dataset import (  # noqa: E402
     SyntheticDatasetV3,
-    normalize_real_cell_like_scanner,
     augment_scanner_cell,
+    normalize_real_cell_like_scanner,
 )
-from v3.evaluate_blanks import evaluate_model_on_blanks
-from tatar_ocr_augmentation import TATAR_UPPERCASE
+from v3.evaluate_blanks import evaluate_model_on_blanks  # noqa: E402
 
 # Expanded bidirectional confusion graph for v4
 V4_CONFUSION_GROUPS = {
@@ -78,9 +78,9 @@ V4_CONFUSION_GROUPS = {
 
 # Critical focus letters with high priority oversampling in v4
 V4_PRIORITY_LETTERS = {
-    "Е": 5,   # heavy focus to extinguish false Ё
+    "Е": 5,  # heavy focus to extinguish false Ё
     "Ё": 3,
-    "Н": 5,   # heavy focus to distinguish from M
+    "Н": 5,  # heavy focus to distinguish from M
     "М": 5,
     "У": 4,
     "Ү": 4,
@@ -89,8 +89,8 @@ V4_PRIORITY_LETTERS = {
     "Й": 3,
     "Һ": 4,
     "Ь": 3,
-    "К": 3,   # protect K fix
-    "Җ": 3,   # protect Җ fix
+    "К": 3,  # protect K fix
+    "Җ": 3,  # protect Җ fix
     "А": 3,
     "Л": 3,
     "П": 3,
@@ -103,6 +103,7 @@ class V4ConfusionLoss(nn.Module):
     Rival-suppression loss strongly penalizing confusions between known twin pairs.
     Uses linear penalty on rival probabilities with gradient clipping for 100% numerical stability.
     """
+
     def __init__(self, chars=TATAR_UPPERCASE, smoothing: float = 0.015, rival_weight: float = 0.50):
         super().__init__()
         self.chars = chars
@@ -145,7 +146,7 @@ def augment_v4_cell(img: np.ndarray, ch: str, is_train: bool = True) -> np.ndarr
             cv2.circle(aug, (rx, ry), random.randint(1, 2), color=random.randint(20, 80), thickness=-1)
         if random.random() < 0.30:
             y_bar = random.randint(1, 4)
-            aug[y_bar:y_bar+1, random.randint(5, 20):random.randint(40, 60)] = random.randint(60, 120)
+            aug[y_bar : y_bar + 1, random.randint(5, 20) : random.randint(40, 60)] = random.randint(60, 120)
 
     # For N and M: apply aspect ratio stretch/squeeze to handle handwriting variations
     if ch in ("Н", "М") and random.random() < 0.50:
@@ -155,10 +156,10 @@ def augment_v4_cell(img: np.ndarray, ch: str, is_train: bool = True) -> np.ndarr
         canvas = np.full((h, w), 250, dtype=np.uint8)
         if new_w < w:
             pad = (w - new_w) // 2
-            canvas[:, pad:pad+new_w] = resized
+            canvas[:, pad : pad + new_w] = resized
         else:
             crop = (new_w - w) // 2
-            canvas[:, :] = resized[:, crop:crop+w]
+            canvas[:, :] = resized[:, crop : crop + w]
         aug = canvas
 
     # For shadowed blanks (e.g. blank_03): add gradient illumination drop
@@ -170,7 +171,7 @@ def augment_v4_cell(img: np.ndarray, ch: str, is_train: bool = True) -> np.ndarr
 
 
 class RealDatasetV4(Dataset):
-    def __init__(self, samples: List[Tuple[np.ndarray, np.ndarray, str, int]], is_train: bool = True):
+    def __init__(self, samples: list[tuple[np.ndarray, np.ndarray, str, int]], is_train: bool = True):
         self.samples = samples
         self.is_train = is_train
 
@@ -179,10 +180,7 @@ class RealDatasetV4(Dataset):
 
     def __getitem__(self, idx):
         scanner_64, raw_64, ch, cls_idx = self.samples[idx]
-        if self.is_train:
-            img = augment_v4_cell(scanner_64, ch=ch, is_train=True)
-        else:
-            img = scanner_64.copy()
+        img = augment_v4_cell(scanner_64, ch=ch, is_train=True) if self.is_train else scanner_64.copy()
 
         tensor = torch.from_numpy(img.astype(np.float32) / 255.0).unsqueeze(0)
         tensor = (tensor - 0.5) / 0.5
@@ -191,7 +189,7 @@ class RealDatasetV4(Dataset):
 
 def load_v4_samples(metadata_csv: str = "realdataset/metadata.csv", val_ratio: float = 0.15, seed: int = 777):
     base_dir = Path(metadata_csv).parent
-    with open(metadata_csv, "r", encoding="utf-8") as f:
+    with open(metadata_csv, encoding="utf-8") as f:
         lines = [line.strip().split(",") for line in f if line.strip()][1:]
 
     by_char = {}
@@ -233,7 +231,7 @@ def load_v4_samples(metadata_csv: str = "realdataset/metadata.csv", val_ratio: f
 
 
 def export_onnx_models(model: nn.Module, fp32_path: Path, int8_path: Path):
-    from onnxruntime.quantization import quantize_dynamic, QuantType
+    from onnxruntime.quantization import QuantType, quantize_dynamic
 
     model.eval()
     model_cpu = copy.deepcopy(model).to("cpu")
@@ -250,11 +248,12 @@ def export_onnx_models(model: nn.Module, fp32_path: Path, int8_path: Path):
         opset_version=14,
     )
     fp32_size_kb = os.path.getsize(fp32_path) / 1024.0
-    print(f"  ✓ Exported FP32 ONNX: {fp32_path} ({fp32_size_kb:.1f} KB / {fp32_size_kb/1024:.2f} MB)")
+    print(f"  ✓ Exported FP32 ONNX: {fp32_path} ({fp32_size_kb:.1f} KB / {fp32_size_kb / 1024:.2f} MB)")
 
     prep_path = fp32_path.parent / f"{fp32_path.stem}_prep.onnx"
     try:
         from onnxruntime.quantization.shape_inference import quant_pre_process
+
         quant_pre_process(str(fp32_path), str(prep_path), skip_symbolic_shape=False)
         src_for_quant = str(prep_path)
     except Exception:
@@ -269,7 +268,7 @@ def export_onnx_models(model: nn.Module, fp32_path: Path, int8_path: Path):
         os.remove(prep_path)
 
     int8_size_kb = os.path.getsize(int8_path) / 1024.0
-    print(f"  ✓ Exported INT8 ONNX: {int8_path} ({int8_size_kb:.1f} KB / {int8_size_kb/1024:.2f} MB)")
+    print(f"  ✓ Exported INT8 ONNX: {int8_path} ({int8_size_kb:.1f} KB / {int8_size_kb / 1024:.2f} MB)")
 
 
 def recalibrate_bn(model: nn.Module, loader_a, loader_b, device, num_batches: int = 50):
@@ -318,7 +317,7 @@ def run_v4_training(
 
     model = model.to(device)
     params = count_parameters(model)
-    print(f"Model parameters: {params:,} ({params * 4 / (1024*1024):.2f} MB float32)")
+    print(f"Model parameters: {params:,} ({params * 4 / (1024 * 1024):.2f} MB float32)")
 
     # 2. Datasets
     print("\nPreparing v4 targeted datasets...")
@@ -346,7 +345,9 @@ def run_v4_training(
         pin_memory=(device.type == "cuda"),
         persistent_workers=True,
     )
-    val_loader = DataLoader(real_val_ds, batch_size=batch_size, shuffle=False, num_workers=4, pin_memory=(device.type == "cuda"))
+    val_loader = DataLoader(
+        real_val_ds, batch_size=batch_size, shuffle=False, num_workers=4, pin_memory=(device.type == "cuda")
+    )
 
     print(f"  • Real Train Samples (v4 priority weighted):   {len(real_train_ds)}")
     print(f"  • Synthetic Complement per Epoch:             {len(synth_ds)}")
@@ -359,13 +360,16 @@ def run_v4_training(
     mid_params = list(model.stage2.parameters()) + list(model.stage3.parameters()) + list(model.stage4.parameters())
     cls_params = list(model.classifier.parameters())
 
-    optimizer = torch.optim.AdamW([
-        {"params": stem_params, "lr": 2.0e-5},
-        {"params": mid_params, "lr": 5.0e-5},
-        {"params": cls_params, "lr": 1.2e-4},
-    ], weight_decay=1.0e-4)
+    optimizer = AdamW(
+        [
+            {"params": stem_params, "lr": 2.0e-5},
+            {"params": mid_params, "lr": 5.0e-5},
+            {"params": cls_params, "lr": 1.2e-4},
+        ],
+        weight_decay=1.0e-4,
+    )
 
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-6)
+    scheduler = CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-6)  # type: ignore[arg-type]  # torch 2.4.1 unannotated eta_min=0
 
     best_val_acc = 0.0
     best_state = copy.deepcopy(model.state_dict())
@@ -421,7 +425,9 @@ def run_v4_training(
             best_state = copy.deepcopy(model.state_dict())
 
         best_flag = " ★ BEST" if is_best else ""
-        print(f"  Epoch {epoch:2d}/{epochs:2d} | Loss: {tot_loss/count:.4f} | Train Acc: {train_acc:5.1f}% | Real Val Acc: {val_acc:5.2f}% (Best: {best_val_acc:5.2f}%){best_flag} | {ep_time:.1f}s")
+        print(
+            f"  Epoch {epoch:2d}/{epochs:2d} | Loss: {tot_loss / count:.4f} | Train Acc: {train_acc:5.1f}% | Real Val Acc: {val_acc:5.2f}% (Best: {best_val_acc:5.2f}%){best_flag} | {ep_time:.1f}s"
+        )
 
     # 4. Finalize Best Checkpoint & Recalibrate BN
     print("\n" + "=" * 80)
@@ -458,13 +464,27 @@ def run_v4_training(
 
     print(f"{'Метрика':<38} | {'v2 (INT8)':<12} | {'v3 (INT8)':<12} | {'v4 (INT8)':<12}")
     print("-" * 82)
-    print(f"{'Посимвольная точность (Acc_char)':<38} | {v2_eval['Acc_char']:>10.2f} % | {v3_eval['Acc_char']:>10.2f} % | {v4_eval['Acc_char']:>10.2f} %")
-    print(f"{'Ошибок посимвольно (Errors)':<38} | {len(v2_eval['errors']):>10d}   | {len(v3_eval['errors']):>10d}   | {len(v4_eval['errors']):>10d}  ")
-    print(f"{'Полнота татарских букв (R_Tatar)':<38} | {v2_eval['R_Tatar']:>10.2f} % | {v3_eval['R_Tatar']:>10.2f} % | {v4_eval['R_Tatar']:>10.2f} %")
-    print(f"{'Точное совпадение полей (FEM)':<38} | {v2_eval['FEM']:>10.2f} % | {v3_eval['FEM']:>10.2f} % | {v4_eval['FEM']:>10.2f} %")
-    print(f"{'Полей без ошибок (Exact Fields)':<38} | {v2_eval['exact_fields']:>7d} / 57 | {v3_eval['exact_fields']:>7d} / 57 | {v4_eval['exact_fields']:>7d} / 57")
-    print(f"{'Нечеткое совпадение (FFM <= 1)':<38} | {v2_eval['FFM_le1']:>10.2f} % | {v3_eval['FFM_le1']:>10.2f} % | {v4_eval['FFM_le1']:>10.2f} %")
-    print(f"{'Чистые бланки (ZTSR)':<38} | {v2_eval['ZTSR']:>10.2f} % | {v3_eval['ZTSR']:>10.2f} % | {v4_eval['ZTSR']:>10.2f} %")
+    print(
+        f"{'Посимвольная точность (Acc_char)':<38} | {v2_eval['Acc_char']:>10.2f} % | {v3_eval['Acc_char']:>10.2f} % | {v4_eval['Acc_char']:>10.2f} %"
+    )
+    print(
+        f"{'Ошибок посимвольно (Errors)':<38} | {len(v2_eval['errors']):>10d}   | {len(v3_eval['errors']):>10d}   | {len(v4_eval['errors']):>10d}  "
+    )
+    print(
+        f"{'Полнота татарских букв (R_Tatar)':<38} | {v2_eval['R_Tatar']:>10.2f} % | {v3_eval['R_Tatar']:>10.2f} % | {v4_eval['R_Tatar']:>10.2f} %"
+    )
+    print(
+        f"{'Точное совпадение полей (FEM)':<38} | {v2_eval['FEM']:>10.2f} % | {v3_eval['FEM']:>10.2f} % | {v4_eval['FEM']:>10.2f} %"
+    )
+    print(
+        f"{'Полей без ошибок (Exact Fields)':<38} | {v2_eval['exact_fields']:>7d} / 57 | {v3_eval['exact_fields']:>7d} / 57 | {v4_eval['exact_fields']:>7d} / 57"
+    )
+    print(
+        f"{'Нечеткое совпадение (FFM <= 1)':<38} | {v2_eval['FFM_le1']:>10.2f} % | {v3_eval['FFM_le1']:>10.2f} % | {v4_eval['FFM_le1']:>10.2f} %"
+    )
+    print(
+        f"{'Чистые бланки (ZTSR)':<38} | {v2_eval['ZTSR']:>10.2f} % | {v3_eval['ZTSR']:>10.2f} % | {v4_eval['ZTSR']:>10.2f} %"
+    )
     print("=" * 82)
 
     # Save summary report
@@ -483,6 +503,7 @@ def run_v4_training(
 
 if __name__ == "__main__":
     import argparse
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--epochs", type=int, default=16)
     parser.add_argument("--batch-size", type=int, default=64)

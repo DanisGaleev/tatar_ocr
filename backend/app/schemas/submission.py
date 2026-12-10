@@ -1,5 +1,6 @@
-from typing import List, Optional, Literal
 from datetime import datetime
+from typing import Literal
+
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 CellStatus = Literal[
@@ -19,7 +20,7 @@ class SubmissionCellResult(BaseModel):
     predicted_char: str
     confidence: float = Field(..., ge=0.0, le=1.0, allow_inf_nan=False)
     status: CellStatus
-    teacher_override: Optional[TeacherOverride] = None
+    teacher_override: TeacherOverride | None = None
 
     @field_validator("teacher_override", mode="before")
     @classmethod
@@ -38,20 +39,20 @@ class SubmissionQuestionResult(BaseModel):
     topic_tag: str
     is_correct: bool
     points_earned: float = Field(..., ge=0.0, allow_inf_nan=False)
-    cells: List[SubmissionCellResult]
+    cells: list[SubmissionCellResult]
 
 
 class SubmissionItem(BaseModel):
-    client_submission_uuid: Optional[str] = None
+    client_submission_uuid: str | None = None
     student_id: str
     student_name: str
     variant: int = Field(default=1, ge=1)
-    checked_at: Optional[datetime] = None
+    checked_at: datetime | None = None
     overall_score: float = Field(..., ge=0.0, allow_inf_nan=False)
     max_score: float = Field(default=8.0, gt=0.0, allow_inf_nan=False)
     final_grade: int = Field(default=2, ge=2, le=5)
     teacher_reviewed_flags: int = Field(default=0, ge=0)
-    questions_results: List[SubmissionQuestionResult]
+    questions_results: list[SubmissionQuestionResult]
 
     @model_validator(mode="after")
     def _check_score_bounds(self):
@@ -59,11 +60,13 @@ class SubmissionItem(BaseModel):
             raise ValueError("overall_score cannot exceed max_score")
         return self
 
+
 class BatchSyncSubmissionsRequest(BaseModel):
     assignment_id: str
     class_id: str
-    synced_at: Optional[datetime] = None
-    submissions: List[SubmissionItem]
+    synced_at: datetime | None = None
+    submissions: list[SubmissionItem]
+
 
 class BatchSyncSubmissionsResponse(BaseModel):
     status: str = "synced"
@@ -72,10 +75,12 @@ class BatchSyncSubmissionsResponse(BaseModel):
     updated_count: int
     analytics_recalculated: bool = True
 
+
 class SingleSubmissionSaveRequest(BaseModel):
     assignment_id: str
     class_id: str
     submission: SubmissionItem
+
 
 class SingleSubmissionSaveResponse(BaseModel):
     status: str = "saved"
@@ -93,20 +98,20 @@ class RecognizedCellItem(BaseModel):
     confidence: float
     is_empty: bool
     review_required: bool = False
-    top3: List[TopPredictionItem] = Field(default_factory=list)
-    bbox: List[int] = Field(default_factory=list)
+    top3: list[TopPredictionItem] = Field(default_factory=list)
+    bbox: list[int] = Field(default_factory=list)
 
 
 class RecognizedQuestionItem(BaseModel):
     q_num: int
     marker_id: int
     text: str
-    prompt: Optional[str] = None
-    topic_tag: Optional[str] = None
-    expected_answer: Optional[str] = None
-    is_correct: Optional[bool] = None
-    points_earned: Optional[float] = None
-    cells: List[RecognizedCellItem] = Field(default_factory=list)
+    prompt: str | None = None
+    topic_tag: str | None = None
+    expected_answer: str | None = None
+    is_correct: bool | None = None
+    points_earned: float | None = None
+    cells: list[RecognizedCellItem] = Field(default_factory=list)
 
 
 class RecognizedBlankStats(BaseModel):
@@ -119,22 +124,22 @@ class RecognizedBlankStats(BaseModel):
 
 class QRMetadataItem(BaseModel):
     raw: str
-    assignment_id: Optional[str] = None
-    variant: Optional[int] = None
-    page: Optional[int] = None
-    total_pages: Optional[int] = None
-    questions_count: Optional[int] = None
-    student_id: Optional[str] = None
+    assignment_id: str | None = None
+    variant: int | None = None
+    page: int | None = None
+    total_pages: int | None = None
+    questions_count: int | None = None
+    student_id: str | None = None
 
 
 class RecognizeBlankRequestBase64(BaseModel):
     image_base64: str = Field(..., description="Base64 encoded blank photo (JPEG/PNG/WEBP)")
     mime_type: str = Field(default="image/jpeg", description="MIME type of the image")
-    assignment_id: Optional[str] = Field(default=None, description="Optional assignment ID overriding QR code")
-    variant: Optional[int] = Field(default=None, ge=1, le=10, description="Optional variant number overriding QR code")
-    student_id: Optional[str] = Field(default=None, description="Optional student ID")
-    class_id: Optional[str] = Field(default=None, description="Optional class ID (required when auto_save=True)")
-    confidence_threshold: Optional[float] = Field(
+    assignment_id: str | None = Field(default=None, description="Optional assignment ID overriding QR code")
+    variant: int | None = Field(default=None, ge=1, le=10, description="Optional variant number overriding QR code")
+    student_id: str | None = Field(default=None, description="Optional student ID")
+    class_id: str | None = Field(default=None, description="Optional class ID (required when auto_save=True)")
+    confidence_threshold: float | None = Field(
         default=None,
         ge=0.0,
         le=100.0,
@@ -146,23 +151,23 @@ class RecognizeBlankRequestBase64(BaseModel):
 class RecognizeBlankResponse(BaseModel):
     status: str = "success"
     rectification_method: str
-    qr_metadata: Optional[QRMetadataItem] = None
-    assignment_id: Optional[str] = None
+    qr_metadata: QRMetadataItem | None = None
+    assignment_id: str | None = None
     variant: int = 1
-    student_id: Optional[str] = None
-    class_id: Optional[str] = None
+    student_id: str | None = None
+    class_id: str | None = None
     student_name: str = ""
-    student_name_cells: List[RecognizedCellItem] = Field(default_factory=list)
-    questions: List[RecognizedQuestionItem] = Field(default_factory=list)
+    student_name_cells: list[RecognizedCellItem] = Field(default_factory=list)
+    questions: list[RecognizedQuestionItem] = Field(default_factory=list)
     stats: RecognizedBlankStats
     confidence_threshold_pct: float = 85.0
     is_verified: bool = False
-    verification_warning: Optional[str] = None
-    overall_score: Optional[float] = None
-    max_score: Optional[float] = None
-    score_percentage: Optional[float] = None
-    final_grade: Optional[int] = None
+    verification_warning: str | None = None
+    overall_score: float | None = None
+    max_score: float | None = None
+    score_percentage: float | None = None
+    final_grade: int | None = None
     teacher_reviewed_flags: int = 0
-    questions_results: List[SubmissionQuestionResult] = Field(default_factory=list)
-    submission_draft: Optional[SubmissionItem] = None
-    saved_submission_id: Optional[str] = None
+    questions_results: list[SubmissionQuestionResult] = Field(default_factory=list)
+    submission_draft: SubmissionItem | None = None
+    saved_submission_id: str | None = None

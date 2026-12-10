@@ -1,17 +1,16 @@
-import pytest
-import pytest_asyncio
-from httpx import AsyncClient, ASGITransport
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
-from sqlalchemy.pool import StaticPool
 import io
 import json
-import openpyxl
 
-from app.main import app
+import openpyxl
+import pytest
+import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import StaticPool
+
 from app.core.database import Base, get_db
+from app.main import app
 from app.models.school import ClassModel, StudentModel
-from app.models.teacher import TeacherModel
-from app.models.submission import SubmissionModel
 from app.models.test import AssembledTestModel
 
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
@@ -28,16 +27,18 @@ TestSessionLocal = async_sessionmaker(
     autoflush=False,
 )
 
+
 async def override_get_db():
     async with TestSessionLocal() as session:
         yield session
+
 
 @pytest_asyncio.fixture(autouse=True)
 async def prepare_database():
     app.dependency_overrides[get_db] = override_get_db
     async with test_engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    
+
     # Pre-seed class, students, and an assignment
     async with TestSessionLocal() as session:
         cls = ClassModel(
@@ -74,45 +75,136 @@ async def prepare_database():
             title="Татар теле. 7 сыйныф. Исем килешләре",
             grade_level=7,
             total_variants=2,
-            bundle_json=json.dumps({
-                "assignment_id": "TAT-2026-Q1",
-                "title": "Татар теле. 7 сыйныф. Исем килешләре",
-                "total_variants": 2,
-                "variants": [
-                    {
-                        "variant_id": 1,
-                        "qr_signature": '{"tid":"TAT-2026-Q1","var":1,"page":1,"tot":1,"n_q":4}',
-                        "template_geometry": {
-                            "format": "A4",
-                            "corner_aruco_dict": "DICT_4X4_50",
-                            "corner_aruco_ids": [0, 1, 2, 3],
-                            "cell_dimensions_mm": {"width": 10.0, "height": 10.0}
+            bundle_json=json.dumps(
+                {
+                    "assignment_id": "TAT-2026-Q1",
+                    "title": "Татар теле. 7 сыйныф. Исем килешләре",
+                    "total_variants": 2,
+                    "variants": [
+                        {
+                            "variant_id": 1,
+                            "qr_signature": '{"tid":"TAT-2026-Q1","var":1,"page":1,"tot":1,"n_q":4}',
+                            "template_geometry": {
+                                "format": "A4",
+                                "corner_aruco_dict": "DICT_4X4_50",
+                                "corner_aruco_ids": [0, 1, 2, 3],
+                                "cell_dimensions_mm": {"width": 10.0, "height": 10.0},
+                            },
+                            "questions": [
+                                {
+                                    "question_number": 1,
+                                    "marker_id": 11,
+                                    "prompt": "Куегыз сүзне юнәлеш килешендә: китап ->",
+                                    "topic_tag": "case_dative",
+                                    "topic_name_tt": "Юнәлеш килеше",
+                                    "cell_count": 8,
+                                    "expected_answer": "КИТАПКА",
+                                    "expected_cells": [
+                                        {"index": 0, "char": "К", "unicode": "U+041A", "is_empty_allowed": False}
+                                    ],
+                                },
+                                {
+                                    "question_number": 2,
+                                    "marker_id": 12,
+                                    "prompt": "Куегыз сүзне чыгыш килешендә: өстәл ->",
+                                    "topic_tag": "case_ablative",
+                                    "topic_name_tt": "Чыгыш килеше",
+                                    "cell_count": 8,
+                                    "expected_answer": "ӨСТӘЛДӘН",
+                                    "expected_cells": [
+                                        {"index": 0, "char": "Ө", "unicode": "U+04E8", "is_empty_allowed": False}
+                                    ],
+                                },
+                                {
+                                    "question_number": 3,
+                                    "marker_id": 13,
+                                    "prompt": "Сүзгә күплек сан кушымчасын ялгагыз: бала ->",
+                                    "topic_tag": "plural_affixes",
+                                    "topic_name_tt": "Күплек сан",
+                                    "cell_count": 8,
+                                    "expected_answer": "БАЛАЛАР",
+                                    "expected_cells": [
+                                        {"index": 0, "char": "Б", "unicode": "U+0411", "is_empty_allowed": False}
+                                    ],
+                                },
+                                {
+                                    "question_number": 4,
+                                    "marker_id": 14,
+                                    "prompt": "Сүзгә күплек сан кушымчасын ялгагыз: урман ->",
+                                    "topic_tag": "plural_affixes",
+                                    "topic_name_tt": "Күплек сан",
+                                    "cell_count": 8,
+                                    "expected_answer": "УРМАННАР",
+                                    "expected_cells": [
+                                        {"index": 0, "char": "У", "unicode": "U+0423", "is_empty_allowed": False}
+                                    ],
+                                },
+                            ],
                         },
-                        "questions": [
-                            {"question_number": 1, "marker_id": 11, "prompt": "Куегыз сүзне юнәлеш килешендә: китап ->", "topic_tag": "case_dative", "topic_name_tt": "Юнәлеш килеше", "cell_count": 8, "expected_answer": "КИТАПКА", "expected_cells": [{"index": 0, "char": "К", "unicode": "U+041A", "is_empty_allowed": False}]},
-                            {"question_number": 2, "marker_id": 12, "prompt": "Куегыз сүзне чыгыш килешендә: өстәл ->", "topic_tag": "case_ablative", "topic_name_tt": "Чыгыш килеше", "cell_count": 8, "expected_answer": "ӨСТӘЛДӘН", "expected_cells": [{"index": 0, "char": "Ө", "unicode": "U+04E8", "is_empty_allowed": False}]},
-                            {"question_number": 3, "marker_id": 13, "prompt": "Сүзгә күплек сан кушымчасын ялгагыз: бала ->", "topic_tag": "plural_affixes", "topic_name_tt": "Күплек сан", "cell_count": 8, "expected_answer": "БАЛАЛАР", "expected_cells": [{"index": 0, "char": "Б", "unicode": "U+0411", "is_empty_allowed": False}]},
-                            {"question_number": 4, "marker_id": 14, "prompt": "Сүзгә күплек сан кушымчасын ялгагыз: урман ->", "topic_tag": "plural_affixes", "topic_name_tt": "Күплек сан", "cell_count": 8, "expected_answer": "УРМАННАР", "expected_cells": [{"index": 0, "char": "У", "unicode": "U+0423", "is_empty_allowed": False}]}
-                        ]
-                    },
-                    {
-                        "variant_id": 2,
-                        "qr_signature": '{"tid":"TAT-2026-Q1","var":2,"page":1,"tot":1,"n_q":4}',
-                        "template_geometry": {
-                            "format": "A4",
-                            "corner_aruco_dict": "DICT_4X4_50",
-                            "corner_aruco_ids": [0, 1, 2, 3],
-                            "cell_dimensions_mm": {"width": 10.0, "height": 10.0}
+                        {
+                            "variant_id": 2,
+                            "qr_signature": '{"tid":"TAT-2026-Q1","var":2,"page":1,"tot":1,"n_q":4}',
+                            "template_geometry": {
+                                "format": "A4",
+                                "corner_aruco_dict": "DICT_4X4_50",
+                                "corner_aruco_ids": [0, 1, 2, 3],
+                                "cell_dimensions_mm": {"width": 10.0, "height": 10.0},
+                            },
+                            "questions": [
+                                {
+                                    "question_number": 1,
+                                    "marker_id": 11,
+                                    "prompt": "Куегыз сүзне чыгыш килешендә: өстәл ->",
+                                    "topic_tag": "case_ablative",
+                                    "topic_name_tt": "Чыгыш килеше",
+                                    "cell_count": 8,
+                                    "expected_answer": "ӨСТӘЛДӘН",
+                                    "expected_cells": [
+                                        {"index": 0, "char": "Ө", "unicode": "U+04E8", "is_empty_allowed": False}
+                                    ],
+                                },
+                                {
+                                    "question_number": 2,
+                                    "marker_id": 12,
+                                    "prompt": "Сүзгә күплек сан кушымчасын ялгагыз: бала ->",
+                                    "topic_tag": "plural_affixes",
+                                    "topic_name_tt": "Күплек сан",
+                                    "cell_count": 8,
+                                    "expected_answer": "БАЛАЛАР",
+                                    "expected_cells": [
+                                        {"index": 0, "char": "Б", "unicode": "U+0411", "is_empty_allowed": False}
+                                    ],
+                                },
+                                {
+                                    "question_number": 3,
+                                    "marker_id": 13,
+                                    "prompt": "Сүзгә күплек сан кушымчасын ялгагыз: урман ->",
+                                    "topic_tag": "plural_affixes",
+                                    "topic_name_tt": "Күплек сан",
+                                    "cell_count": 8,
+                                    "expected_answer": "УРМАННАР",
+                                    "expected_cells": [
+                                        {"index": 0, "char": "У", "unicode": "U+0423", "is_empty_allowed": False}
+                                    ],
+                                },
+                                {
+                                    "question_number": 4,
+                                    "marker_id": 14,
+                                    "prompt": "Куегыз сүзне юнәлеш килешендә: китап ->",
+                                    "topic_tag": "case_dative",
+                                    "topic_name_tt": "Юнәлеш килеше",
+                                    "cell_count": 8,
+                                    "expected_answer": "КИТАПКА",
+                                    "expected_cells": [
+                                        {"index": 0, "char": "К", "unicode": "U+041A", "is_empty_allowed": False}
+                                    ],
+                                },
+                            ],
                         },
-                        "questions": [
-                            {"question_number": 1, "marker_id": 11, "prompt": "Куегыз сүзне чыгыш килешендә: өстәл ->", "topic_tag": "case_ablative", "topic_name_tt": "Чыгыш килеше", "cell_count": 8, "expected_answer": "ӨСТӘЛДӘН", "expected_cells": [{"index": 0, "char": "Ө", "unicode": "U+04E8", "is_empty_allowed": False}]},
-                            {"question_number": 2, "marker_id": 12, "prompt": "Сүзгә күплек сан кушымчасын ялгагыз: бала ->", "topic_tag": "plural_affixes", "topic_name_tt": "Күплек сан", "cell_count": 8, "expected_answer": "БАЛАЛАР", "expected_cells": [{"index": 0, "char": "Б", "unicode": "U+0411", "is_empty_allowed": False}]},
-                            {"question_number": 3, "marker_id": 13, "prompt": "Сүзгә күплек сан кушымчасын ялгагыз: урман ->", "topic_tag": "plural_affixes", "topic_name_tt": "Күплек сан", "cell_count": 8, "expected_answer": "УРМАННАР", "expected_cells": [{"index": 0, "char": "У", "unicode": "U+0423", "is_empty_allowed": False}]},
-                            {"question_number": 4, "marker_id": 14, "prompt": "Куегыз сүзне юнәлеш килешендә: китап ->", "topic_tag": "case_dative", "topic_name_tt": "Юнәлеш килеше", "cell_count": 8, "expected_answer": "КИТАПКА", "expected_cells": [{"index": 0, "char": "К", "unicode": "U+041A", "is_empty_allowed": False}]}
-                        ]
-                    }
-                ]
-            }, ensure_ascii=False),
+                    ],
+                },
+                ensure_ascii=False,
+            ),
         )
         session.add(asm)
         await session.commit()
@@ -123,6 +215,7 @@ async def prepare_database():
         await conn.run_sync(Base.metadata.drop_all)
     await test_engine.dispose()
     app.dependency_overrides.clear()
+
 
 @pytest_asyncio.fixture
 async def client():
@@ -146,13 +239,9 @@ class TestTeacherIdentityAndAuthAPI:
                 "grade_5_min_pct": 85,
                 "grade_4_min_pct": 70,
                 "grade_3_min_pct": 50,
-            }
+            },
         }
-        res = await client.post(
-            "/api/v1/auth/device-handshake",
-            json=payload,
-            headers={"X-Teacher-UUID": teacher_uuid}
-        )
+        res = await client.post("/api/v1/auth/device-handshake", json=payload, headers={"X-Teacher-UUID": teacher_uuid})
         assert res.status_code == 200
         data = res.json()
         assert data["status"] == "active"
@@ -172,9 +261,9 @@ class TestTeacherIdentityAndAuthAPI:
                 "app_version": "1.0.0",
                 "teacher_name": "Каримова Г.",
                 "school_name": "Мәктәп",
-                "grading_scale": {"grade_5_min_pct": 85, "grade_4_min_pct": 70, "grade_3_min_pct": 50}
+                "grading_scale": {"grade_5_min_pct": 85, "grade_4_min_pct": 70, "grade_3_min_pct": 50},
             },
-            headers={"X-Teacher-UUID": teacher_uuid}
+            headers={"X-Teacher-UUID": teacher_uuid},
         )
         # Update call
         res = await client.post(
@@ -184,9 +273,9 @@ class TestTeacherIdentityAndAuthAPI:
                 "app_version": "1.0.5",
                 "teacher_name": "Каримова Гөлнара Илдар кызы",
                 "school_name": "Гимназия №2",
-                "grading_scale": {"grade_5_min_pct": 90, "grade_4_min_pct": 75, "grade_3_min_pct": 55}
+                "grading_scale": {"grade_5_min_pct": 90, "grade_4_min_pct": 75, "grade_3_min_pct": 55},
             },
-            headers={"X-Teacher-UUID": teacher_uuid}
+            headers={"X-Teacher-UUID": teacher_uuid},
         )
         assert res.status_code == 200
         data = res.json()
@@ -224,7 +313,7 @@ class TestClassesAndStudentsAPI:
         res = await client.post(
             "/api/v1/classes/cls_7a_2026/students/bulk-import",
             json={"raw_text": raw_text},
-            headers={"X-Teacher-UUID": "c56a4180-65aa-42ec-a945-5fd21dec0538"}
+            headers={"X-Teacher-UUID": "c56a4180-65aa-42ec-a945-5fd21dec0538"},
         )
         assert res.status_code == 201
         data = res.json()
@@ -281,7 +370,6 @@ class TestClassesAndStudentsAPI:
         assert res_batch_alias.content.startswith(b"%PDF")
 
 
-
 class TestSubmissionsAndAnalyticsAPI:
     """Tests for Router 4 (Submissions) & Router 5 (Analytics) & Router 6 (Reports)"""
 
@@ -294,16 +382,26 @@ class TestSubmissionsAndAnalyticsAPI:
                 exp_c = expected[i] if i < len(expected) else " "
                 pred_c = predicted[i] if i < len(predicted) else " "
                 ov = override_idx.get(i)
-                st = "FLAG_OVERRIDDEN_BY_TEACHER" if ov else ("EMPTY_MATCH" if exp_c == " " and pred_c == " " else ("MATCH" if exp_c == pred_c else "MISMATCH"))
+                st = (
+                    "FLAG_OVERRIDDEN_BY_TEACHER"
+                    if ov
+                    else (
+                        "EMPTY_MATCH"
+                        if exp_c == " " and pred_c == " "
+                        else ("MATCH" if exp_c == pred_c else "MISMATCH")
+                    )
+                )
                 c_val = 0.52 if ov else conf
-                cells.append({
-                    "cell_index": i,
-                    "expected_char": exp_c,
-                    "predicted_char": pred_c,
-                    "confidence": c_val,
-                    "status": st,
-                    "teacher_override": ov,
-                })
+                cells.append(
+                    {
+                        "cell_index": i,
+                        "expected_char": exp_c,
+                        "predicted_char": pred_c,
+                        "confidence": c_val,
+                        "status": st,
+                        "teacher_override": ov,
+                    }
+                )
             return cells
 
         batch_payload = {
@@ -321,10 +419,38 @@ class TestSubmissionsAndAnalyticsAPI:
                     "final_grade": 5,
                     "teacher_reviewed_flags": 0,
                     "questions_results": [
-                        {"question_number": 1, "marker_id": 11, "topic_tag": "case_dative", "is_correct": True, "points_earned": 1.0, "cells": make_cells("КИТАПКА", "КИТАПКА", 0.97)},
-                        {"question_number": 2, "marker_id": 12, "topic_tag": "case_ablative", "is_correct": True, "points_earned": 1.0, "cells": make_cells("ӨСТӘЛДӘН", "ӨСТӘЛДӘН", 0.97)},
-                        {"question_number": 3, "marker_id": 13, "topic_tag": "plural_affixes", "is_correct": True, "points_earned": 1.0, "cells": make_cells("БАЛАЛАР", "БАЛАЛАР", 0.97)},
-                        {"question_number": 4, "marker_id": 14, "topic_tag": "plural_affixes", "is_correct": True, "points_earned": 1.0, "cells": make_cells("УРМАННАР", "УРМАННАР", 0.97)},
+                        {
+                            "question_number": 1,
+                            "marker_id": 11,
+                            "topic_tag": "case_dative",
+                            "is_correct": True,
+                            "points_earned": 1.0,
+                            "cells": make_cells("КИТАПКА", "КИТАПКА", 0.97),
+                        },
+                        {
+                            "question_number": 2,
+                            "marker_id": 12,
+                            "topic_tag": "case_ablative",
+                            "is_correct": True,
+                            "points_earned": 1.0,
+                            "cells": make_cells("ӨСТӘЛДӘН", "ӨСТӘЛДӘН", 0.97),
+                        },
+                        {
+                            "question_number": 3,
+                            "marker_id": 13,
+                            "topic_tag": "plural_affixes",
+                            "is_correct": True,
+                            "points_earned": 1.0,
+                            "cells": make_cells("БАЛАЛАР", "БАЛАЛАР", 0.97),
+                        },
+                        {
+                            "question_number": 4,
+                            "marker_id": 14,
+                            "topic_tag": "plural_affixes",
+                            "is_correct": True,
+                            "points_earned": 1.0,
+                            "cells": make_cells("УРМАННАР", "УРМАННАР", 0.97),
+                        },
                     ],
                 },
                 {
@@ -353,8 +479,22 @@ class TestSubmissionsAndAnalyticsAPI:
                             "points_earned": 0.0,
                             "cells": make_cells("ӨСТӘЛДӘН", "ОСТӘЛДӘН", 0.40, {i: "WRONG" for i in range(8)}),
                         },
-                        {"question_number": 3, "marker_id": 13, "topic_tag": "plural_affixes", "is_correct": True, "points_earned": 1.0, "cells": make_cells("БАЛАЛАР", "БАЛАЛАР", 0.68)},
-                        {"question_number": 4, "marker_id": 14, "topic_tag": "plural_affixes", "is_correct": True, "points_earned": 1.0, "cells": make_cells("УРМАННАР", "УРМАННАР", 0.68)},
+                        {
+                            "question_number": 3,
+                            "marker_id": 13,
+                            "topic_tag": "plural_affixes",
+                            "is_correct": True,
+                            "points_earned": 1.0,
+                            "cells": make_cells("БАЛАЛАР", "БАЛАЛАР", 0.68),
+                        },
+                        {
+                            "question_number": 4,
+                            "marker_id": 14,
+                            "topic_tag": "plural_affixes",
+                            "is_correct": True,
+                            "points_earned": 1.0,
+                            "cells": make_cells("УРМАННАР", "УРМАННАР", 0.68),
+                        },
                     ],
                 },
             ],
@@ -427,7 +567,9 @@ class TestSubmissionsAndAnalyticsAPI:
 
         # 6. Test Gradebook Reports (CSV and Excel .xlsx)
         # CSV export
-        res_csv = await client.get("/api/v1/reports/assignments/TAT-2026-Q1/gradebook.xlsx?class_id=cls_7a_2026&format=csv")
+        res_csv = await client.get(
+            "/api/v1/reports/assignments/TAT-2026-Q1/gradebook.xlsx?class_id=cls_7a_2026&format=csv"
+        )
         assert res_csv.status_code == 200
         assert "text/csv" in res_csv.headers["content-type"]
         csv_text = res_csv.text
@@ -435,10 +577,12 @@ class TestSubmissionsAndAnalyticsAPI:
         assert "Закирова Ләйсән Ильдаровна" in csv_text
 
         # Excel (.xlsx) export
-        res_xlsx = await client.get("/api/v1/reports/assignments/TAT-2026-Q1/gradebook.xlsx?class_id=cls_7a_2026&format=xlsx")
+        res_xlsx = await client.get(
+            "/api/v1/reports/assignments/TAT-2026-Q1/gradebook.xlsx?class_id=cls_7a_2026&format=xlsx"
+        )
         assert res_xlsx.status_code == 200
         assert "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" in res_xlsx.headers["content-type"]
-        
+
         # Verify valid Excel binary using openpyxl
         wb = openpyxl.load_workbook(io.BytesIO(res_xlsx.content))
         assert "Журнал 7-А" in wb.sheetnames
@@ -528,5 +672,3 @@ class TestSubmissionsAndAnalyticsAPI:
         assert len(items) == 1
         assert items[0]["overall_score"] == 8.0
         assert items[0]["final_grade"] == 5
-
-
