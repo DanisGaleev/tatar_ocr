@@ -10,12 +10,12 @@ Atomic, ordered slices. Each task names its writer and maps to `checks.json`.
 | 3 | `backend-services` (Architect -> Implementer in worktree) | `backend/app/services/**` | `AC-3`, `AC-4`, `AC-5`, `GATE-BACKEND` | done | `ruff check`/`format` 0 errors; `33 passed`; post-merge `pyright` 0 errors (`c91c624`) |
 | 4 | `backend-tests` (Architect -> Implementer in worktree) | `backend/tests/**` | `AC-3`, `AC-4`, `AC-5`, `GATE-BACKEND` | done | `ruff check`/`format` 0 errors; `200 passed`; post-merge `pyright` 0 errors (`ce4653b`) |
 | 5 | `ml-pipeline-and-scripts` (Architect -> Implementer in worktree) | `v3/**`, `benchmark/**`, root `*.py` | `AC-3`, `AC-4`, `AC-5` | done | `ruff check`/`format`/`pyright` 0 errors; `main.py --test` & `evaluate_blanks.py` passed (`9a9c324`) |
-| 6 | Merge worktrees, full-repo verify, Fresh-Context Audit, push & PR | All branch changes | `AC-3`..`AC-7`, `GATE-BACKEND`, `GATE-SPECS` | in_progress | Full-repo `ruff`/`pyright`/`pre-commit`/`pytest` passed; `reviews/review.md` `accept-with-notes`; pushing & opening PR |
+| 6 | Merge worktrees, full-repo verify, Fresh-Context Audit, push & PR | All branch changes | `AC-3`..`AC-7`, `GATE-BACKEND`, `GATE-SPECS` | done | Full-repo `ruff`/`pyright`/`pre-commit`/`pytest` passed; `reviews/review.md` `accept-with-notes`; PR #11 created |
 
 ## Session Handoff
 
-- **Last completed slice:** Independent Fresh-Context Audit (`reviews/review.md`: `accept-with-notes`).
-- **Next immediate step:** Push `chore/ruff-pyright-code-quality` and create GitHub Pull Request to `main`.
+- **Last completed slice:** PR #11 (`https://github.com/DanisGaleev/tatar_ocr/pull/11`) created and all `checks.json` items marked `PASS`.
+- **Next immediate step:** User review/merge of PR #11 and confirmation to archive `harness/changes/active/ruff-pyright-code-quality/`.
 - **Uncommitted / tricky state:** `chore/ruff-pyright-code-quality` branch active; M1 files ready to commit.
 
 ## Completion Definition
