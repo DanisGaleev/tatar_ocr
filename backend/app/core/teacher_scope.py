@@ -1,10 +1,9 @@
-from typing import Optional
 from fastapi import HTTPException, status
 
 from app.models.school import ClassModel
 
 
-def normalize_teacher_uuid(raw: Optional[str], required: bool = False) -> Optional[str]:
+def normalize_teacher_uuid(raw: str | None, required: bool = False) -> str | None:
     """Validate and trim an X-Teacher-UUID header value."""
     if raw is None:
         if required:
@@ -23,7 +22,7 @@ def normalize_teacher_uuid(raw: Optional[str], required: bool = False) -> Option
     return cleaned
 
 
-def assert_class_access(cls_obj: ClassModel, teacher_uuid: Optional[str]) -> None:
+def assert_class_access(cls_obj: ClassModel, teacher_uuid: str | None) -> None:
     """Enforce ownership isolation when both request header and class owner are set."""
     if teacher_uuid and cls_obj.teacher_uuid and cls_obj.teacher_uuid != teacher_uuid:
         raise HTTPException(

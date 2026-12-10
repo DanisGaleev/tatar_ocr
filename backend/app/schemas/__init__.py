@@ -1,49 +1,49 @@
-from app.schemas.task import (
-    TaskBankItem,
-    CreateTaskRequest,
-    GenerateTasksRequest,
-    GenerateTasksResponse,
-    VerifyAnswerRequest,
-    VerifyAnswerResponse,
+from app.schemas.analytics import (
+    AssignmentAnalyticsResponse,
+    ClassAnalyticsResponse,
+    DifficultCharacter,
+    FrequentWeakTopic,
+    ProblematicLetter,
+    QuestionAnalyticsItem,
+    StudentAnalyticsResponse,
+    StudentHistoryItem,
+    StudentPerformanceRow,
+    TopClassMistake,
+    WrongSubmissionItem,
 )
-from app.schemas.test import OfflineBundleResponse, AssembleTestRequest
 from app.schemas.auth import (
-    GradingScale,
     DeviceHandshakeRequest,
-    TeacherPreferences,
     DeviceHandshakeResponse,
+    GradingScale,
+    TeacherPreferences,
 )
 from app.schemas.classes import (
-    ClassItem,
-    ClassesListResponse,
-    StudentRosterItem,
-    ClassStudentsResponse,
     BulkImportStudentsRequest,
-    ImportedStudentItem,
     BulkImportStudentsResponse,
+    ClassesListResponse,
+    ClassItem,
+    ClassStudentsResponse,
+    ImportedStudentItem,
+    StudentRosterItem,
 )
 from app.schemas.submission import (
-    SubmissionCellResult,
-    SubmissionQuestionResult,
-    SubmissionItem,
     BatchSyncSubmissionsRequest,
     BatchSyncSubmissionsResponse,
     SingleSubmissionSaveRequest,
     SingleSubmissionSaveResponse,
+    SubmissionCellResult,
+    SubmissionItem,
+    SubmissionQuestionResult,
 )
-from app.schemas.analytics import (
-    FrequentWeakTopic,
-    ProblematicLetter,
-    StudentHistoryItem,
-    StudentAnalyticsResponse,
-    TopClassMistake,
-    DifficultCharacter,
-    StudentPerformanceRow,
-    ClassAnalyticsResponse,
-    WrongSubmissionItem,
-    QuestionAnalyticsItem,
-    AssignmentAnalyticsResponse,
+from app.schemas.task import (
+    CreateTaskRequest,
+    GenerateTasksRequest,
+    GenerateTasksResponse,
+    TaskBankItem,
+    VerifyAnswerRequest,
+    VerifyAnswerResponse,
 )
+from app.schemas.test import AssembleTestRequest, OfflineBundleResponse
 
 __all__ = [
     "TaskBankItem",

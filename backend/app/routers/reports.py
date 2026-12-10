@@ -1,15 +1,16 @@
-import io
 import csv
+import io
 import re
-from typing import Optional, Any, List
-from fastapi import APIRouter, Depends, Header, Query, HTTPException, status
-from fastapi.responses import StreamingResponse
-from starlette.concurrency import run_in_threadpool
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from typing import Any
+
 import openpyxl
-from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app.core.database import get_db
 from app.core.teacher_scope import assert_class_access, normalize_teacher_uuid
@@ -32,7 +33,7 @@ def _sanitize_spreadsheet_value(val: Any) -> Any:
 
 def _safe_sheet_title(raw: str) -> str:
     cleaned = re.sub(r"[:\\/?*\[\]]", "_", raw).strip("'")
-    return (cleaned[:31] or "Журнал")
+    return cleaned[:31] or "Журнал"
 
 
 def _safe_filename_part(raw: str) -> str:
@@ -43,12 +44,14 @@ def _build_gradebook_xlsx(
     class_name: str,
     test_title: str,
     assignment_id: str,
-    headers: List[str],
-    rows: List[List[Any]],
+    headers: list[str],
+    rows: list[list[Any]],
     submissions_count: int,
 ) -> bytes:
     wb = openpyxl.Workbook()
     ws = wb.active
+    if ws is None:
+        ws = wb.create_sheet()
     ws.title = _safe_sheet_title(f"Журнал {class_name}")
 
     safe_title = _sanitize_spreadsheet_value(test_title)
@@ -90,7 +93,7 @@ def _build_gradebook_xlsx(
 
     for r_idx, row_data in enumerate(rows, start=header_row_idx + 1):
         ws.row_dimensions[r_idx].height = 20
-        is_even = (r_idx % 2 == 0)
+        is_even = r_idx % 2 == 0
         grade_val = row_data[4]
 
         for c_idx, val in enumerate(row_data, start=1):
@@ -117,10 +120,13 @@ def _build_gradebook_xlsx(
 
     for col in ws.columns:
         max_len = 0
-        col_letter = get_column_letter(col[0].column)
+        col_idx = col[0].column
+        if col_idx is None:
+            continue
+        col_letter = get_column_letter(col_idx)
         for cell in col:
             val_str = str(cell.value or "")
-            if len(val_str) > max_len and cell.row > 2:
+            if cell.row is not None and cell.row > 2 and len(val_str) > max_len:
                 max_len = len(val_str)
         ws.column_dimensions[col_letter].width = max(max_len + 4, 12)
 
@@ -138,7 +144,7 @@ async def export_gradebook(
     assignment_id: str,
     class_id: str = Query(..., description="Class ID, e.g. cls_7a_2026"),
     format: str = Query("xlsx", description="Output format: xlsx or csv", pattern="^(xlsx|csv)$"),
-    x_teacher_uuid: Optional[str] = Header(None, alias="X-Teacher-UUID"),
+    x_teacher_uuid: str | None = Header(None, alias="X-Teacher-UUID"),
     db: AsyncSession = Depends(get_db),
 ):
     stmt_test = select(AssembledTestModel).where(AssembledTestModel.test_id == assignment_id)
@@ -182,14 +188,16 @@ async def export_gradebook(
     rows = []
     for s in submissions:
         date_str = s.checked_at.strftime("%d.%m.%Y %H:%M") if s.checked_at else ""
-        rows.append([
-            s.student_name,
-            s.variant,
-            round(s.overall_score, 1),
-            round(s.max_score, 1),
-            s.final_grade,
-            date_str,
-        ])
+        rows.append(
+            [
+                s.student_name,
+                s.variant,
+                round(s.overall_score, 1),
+                round(s.max_score, 1),
+                s.final_grade,
+                date_str,
+            ]
+        )
 
     safe_cls_id = _safe_filename_part(class_id)
     safe_asm_id = _safe_filename_part(assignment_id)
@@ -198,9 +206,7 @@ async def export_gradebook(
         output = io.StringIO()
         output.write("\ufeff")
         writer = csv.writer(output, delimiter=";")
-        writer.writerow([
-            _sanitize_spreadsheet_value(f"Контрольная работа: {test_title} | Класс: {class_name}")
-        ])
+        writer.writerow([_sanitize_spreadsheet_value(f"Контрольная работа: {test_title} | Класс: {class_name}")])
         writer.writerow([])
         writer.writerow(headers)
         for r in rows:

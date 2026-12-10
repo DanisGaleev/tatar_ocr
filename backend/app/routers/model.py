@@ -3,7 +3,7 @@ import json
 import logging
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
@@ -15,34 +15,63 @@ router = APIRouter(prefix="/model", tags=["Model & Manifest"])
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SPEC_PATH = REPO_ROOT / "pipeline_spec.json"
 
-_DEFAULT_ALPHABET: List[str] = list("АӘБВГДЕЁЖҖЗИЙКЛМНҢОӨПРСТУҮФХҺЦЧШЩЪЫЬЭЮЯ")
+_DEFAULT_ALPHABET: list[str] = list("АӘБВГДЕЁЖҖЗИЙКЛМНҢОӨПРСТУҮФХҺЦЧШЩЪЫЬЭЮЯ")
 
 
-def _load_pipeline_spec() -> Dict[str, Any]:
-    with open(SPEC_PATH, "r", encoding="utf-8") as spec_file:
+def _load_pipeline_spec() -> dict[str, Any]:
+    with open(SPEC_PATH, encoding="utf-8") as spec_file:
         return json.load(spec_file)
 
 
 try:
-    TATAR_UPPERCASE_39: List[str] = list(_load_pipeline_spec()["model"]["alphabet"])
+    TATAR_UPPERCASE_39: list[str] = list(_load_pipeline_spec()["model"]["alphabet"])
 except Exception:
     TATAR_UPPERCASE_39 = _DEFAULT_ALPHABET
 
-RUSSIAN_UPPERCASE_33: List[str] = [
-    "А", "Б", "В", "Г", "Д", "Е", "Ё", "Ж", "З", "И",
-    "Й", "К", "Л", "М", "Н", "О", "П", "Р", "С", "Т",
-    "У", "Ф", "Х", "Ц", "Ч", "Ш", "Щ", "Ъ", "Ы", "Ь",
-    "Э", "Ю", "Я",
+RUSSIAN_UPPERCASE_33: list[str] = [
+    "А",
+    "Б",
+    "В",
+    "Г",
+    "Д",
+    "Е",
+    "Ё",
+    "Ж",
+    "З",
+    "И",
+    "Й",
+    "К",
+    "Л",
+    "М",
+    "Н",
+    "О",
+    "П",
+    "Р",
+    "С",
+    "Т",
+    "У",
+    "Ф",
+    "Х",
+    "Ц",
+    "Ч",
+    "Ш",
+    "Щ",
+    "Ъ",
+    "Ы",
+    "Ь",
+    "Э",
+    "Ю",
+    "Я",
 ]
 
-TATAR_ALLOWED_INDICES: List[int] = list(range(len(TATAR_UPPERCASE_39)))
-RUSSIAN_ALLOWED_INDICES: List[int] = [
+TATAR_ALLOWED_INDICES: list[int] = list(range(len(TATAR_UPPERCASE_39)))
+RUSSIAN_ALLOWED_INDICES: list[int] = [
     idx for idx, ch in enumerate(TATAR_UPPERCASE_39) if ch in set(RUSSIAN_UPPERCASE_33)
 ]
 
 
 class PreprocessingSpec(BaseModel):
-    input_resolution: List[int] = [64, 64]
+    input_resolution: list[int] = [64, 64]
     channels: int = 1
     color_mode: str = "grayscale"
     margin_trim_pct: float = 4.0
@@ -59,9 +88,9 @@ class ModelManifestResponse(BaseModel):
     model_name: str = "tatar_ocr_v4_handwritten39_int8"
     model_version: str = "1.0"
     num_classes: int = 39
-    alphabet_classes: List[str]
-    language_alphabets: Dict[str, List[str]] = Field(default_factory=dict)
-    language_masks: Dict[str, List[int]] = Field(default_factory=dict)
+    alphabet_classes: list[str]
+    language_alphabets: dict[str, list[str]] = Field(default_factory=dict)
+    language_masks: dict[str, list[int]] = Field(default_factory=dict)
     sha256: str
     preprocessing: PreprocessingSpec
 

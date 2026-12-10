@@ -1,4 +1,3 @@
-from typing import Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 
@@ -23,7 +22,7 @@ class DeviceHandshakeRequest(BaseModel):
     teacher_name: str = Field(..., min_length=1, max_length=256, examples=["Каримова Гөлнара Илдар кызы"])
     school_name: str = Field(..., min_length=1, max_length=256, examples=["Гимназия №2 им. Ш. Марджани"])
     grading_scale: GradingScale = Field(default_factory=GradingScale)
-    confidence_flag_threshold: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    confidence_flag_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
 
     @field_validator("teacher_name", "school_name")
     @classmethod

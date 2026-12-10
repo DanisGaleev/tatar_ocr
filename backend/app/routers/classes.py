@@ -1,44 +1,49 @@
 import re
 import uuid
 from datetime import datetime
-from typing import Optional
+
 from fastapi import APIRouter, Depends, Header, HTTPException, status
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
 
 from app.core.database import get_db
 from app.core.teacher_scope import assert_class_access, normalize_teacher_uuid
-from app.models.school import ClassModel, StudentModel, ClassAssignmentModel
-from app.models.test import AssembledTestModel
+from app.generators.pdf_blank import render_batch_blanks_pdf
+from app.models.school import ClassAssignmentModel, ClassModel, StudentModel
 from app.models.submission import SubmissionModel
+from app.models.test import AssembledTestModel
 from app.schemas.classes import (
+    AssignTestToClassRequest,
+    BulkImportStudentsRequest,
+    BulkImportStudentsResponse,
+    ClassAssignmentItem,
+    ClassAssignmentsResponse,
     ClassesListResponse,
     ClassItem,
     ClassStudentsResponse,
-    StudentRosterItem,
-    BulkImportStudentsRequest,
-    BulkImportStudentsResponse,
     ImportedStudentItem,
-    AssignTestToClassRequest,
-    ClassAssignmentItem,
-    ClassAssignmentsResponse,
+    StudentRosterItem,
 )
-from app.generators.pdf_blank import render_batch_blanks_pdf
 
 router = APIRouter(prefix="/classes", tags=["Classes & Students"])
 
+
 @router.get("", response_model=ClassesListResponse, summary="List all classes")
 async def list_classes(
-    x_teacher_uuid: Optional[str] = Header(None, alias="X-Teacher-UUID"),
+    x_teacher_uuid: str | None = Header(None, alias="X-Teacher-UUID"),
     db: AsyncSession = Depends(get_db),
 ):
-    stmt = select(
-        ClassModel,
-        func.count(StudentModel.student_id).label("student_count"),
-    ).outerjoin(
-        StudentModel,
-        ClassModel.class_id == StudentModel.class_id,
-    ).group_by(ClassModel.class_id)
+    stmt = (
+        select(
+            ClassModel,
+            func.count(StudentModel.student_id).label("student_count"),
+        )
+        .outerjoin(
+            StudentModel,
+            ClassModel.class_id == StudentModel.class_id,
+        )
+        .group_by(ClassModel.class_id)
+    )
 
     teacher_uuid = normalize_teacher_uuid(x_teacher_uuid)
     if teacher_uuid:
@@ -66,7 +71,7 @@ async def list_classes(
 @router.get("/{class_id}/students", response_model=ClassStudentsResponse, summary="Get student roster for class")
 async def get_class_students(
     class_id: str,
-    x_teacher_uuid: Optional[str] = Header(None, alias="X-Teacher-UUID"),
+    x_teacher_uuid: str | None = Header(None, alias="X-Teacher-UUID"),
     db: AsyncSession = Depends(get_db),
 ):
     stmt_cls = select(ClassModel).where(ClassModel.class_id == class_id)
@@ -81,7 +86,11 @@ async def get_class_students(
     teacher_uuid = normalize_teacher_uuid(x_teacher_uuid)
     assert_class_access(cls_obj, teacher_uuid)
 
-    stmt_stu = select(StudentModel).where(StudentModel.class_id == class_id).order_by(StudentModel.last_name, StudentModel.first_name)
+    stmt_stu = (
+        select(StudentModel)
+        .where(StudentModel.class_id == class_id)
+        .order_by(StudentModel.last_name, StudentModel.first_name)
+    )
     res_stu = await db.execute(stmt_stu)
     students = res_stu.scalars().all()
 
@@ -111,7 +120,7 @@ async def get_class_students(
 async def bulk_import_students(
     class_id: str,
     payload: BulkImportStudentsRequest,
-    x_teacher_uuid: Optional[str] = Header(None, alias="X-Teacher-UUID"),
+    x_teacher_uuid: str | None = Header(None, alias="X-Teacher-UUID"),
     db: AsyncSession = Depends(get_db),
 ):
     teacher_uuid = normalize_teacher_uuid(x_teacher_uuid)
@@ -137,8 +146,8 @@ async def bulk_import_students(
         assert_class_access(cls_obj, teacher_uuid)
 
     existing_students = (
-        await db.execute(select(StudentModel.full_name).where(StudentModel.class_id == class_id))
-    ).scalars().all()
+        (await db.execute(select(StudentModel.full_name).where(StudentModel.class_id == class_id))).scalars().all()
+    )
     seen_names = {name.strip().casefold() for name in existing_students if name}
 
     imported_items = []
@@ -187,7 +196,7 @@ async def bulk_import_students(
 async def assign_test_to_class(
     class_id: str,
     payload: AssignTestToClassRequest,
-    x_teacher_uuid: Optional[str] = Header(None, alias="X-Teacher-UUID"),
+    x_teacher_uuid: str | None = Header(None, alias="X-Teacher-UUID"),
     db: AsyncSession = Depends(get_db),
 ):
     stmt_cls = select(ClassModel).where(ClassModel.class_id == class_id)
@@ -201,7 +210,9 @@ async def assign_test_to_class(
     res_test = await db.execute(stmt_test)
     test_obj = res_test.scalar_one_or_none()
     if not test_obj:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Assignment '{payload.assignment_id}' not found.")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"Assignment '{payload.assignment_id}' not found."
+        )
 
     # Check if already assigned
     stmt_ca = select(ClassAssignmentModel).where(
@@ -242,13 +253,16 @@ async def assign_test_to_class(
     stu_cnt = (await db.execute(stu_stmt)).scalar() or 0
 
     subs = (
-        await db.execute(
-            select(SubmissionModel).where(
-                (SubmissionModel.class_id == class_id)
-                & (SubmissionModel.assignment_id == payload.assignment_id)
+        (
+            await db.execute(
+                select(SubmissionModel).where(
+                    (SubmissionModel.class_id == class_id) & (SubmissionModel.assignment_id == payload.assignment_id)
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     checked_cnt = len(subs)
     pending_cnt = max(0, stu_cnt - checked_cnt)
     valid_pcts = [s.overall_score / s.max_score * 100.0 for s in subs if s.max_score > 0]
@@ -277,7 +291,7 @@ async def assign_test_to_class(
 )
 async def list_class_assignments(
     class_id: str,
-    x_teacher_uuid: Optional[str] = Header(None, alias="X-Teacher-UUID"),
+    x_teacher_uuid: str | None = Header(None, alias="X-Teacher-UUID"),
     db: AsyncSession = Depends(get_db),
 ):
     stmt_cls = select(ClassModel).where(ClassModel.class_id == class_id)
@@ -290,7 +304,11 @@ async def list_class_assignments(
     stu_stmt = select(func.count(StudentModel.student_id)).where(StudentModel.class_id == class_id)
     total_students = (await db.execute(stu_stmt)).scalar() or 0
 
-    stmt_ca = select(ClassAssignmentModel).where(ClassAssignmentModel.class_id == class_id).order_by(ClassAssignmentModel.assigned_at.desc())
+    stmt_ca = (
+        select(ClassAssignmentModel)
+        .where(ClassAssignmentModel.class_id == class_id)
+        .order_by(ClassAssignmentModel.assigned_at.desc())
+    )
     res_ca = await db.execute(stmt_ca)
     assignments = res_ca.scalars().all()
 
@@ -343,11 +361,12 @@ async def list_class_assignments(
 async def get_class_batch_blanks_pdf(
     class_id: str,
     assignment_id: str,
-    x_teacher_uuid: Optional[str] = Header(None, alias="X-Teacher-UUID"),
+    x_teacher_uuid: str | None = Header(None, alias="X-Teacher-UUID"),
     db: AsyncSession = Depends(get_db),
 ):
     import io
     import json
+
     from fastapi.responses import StreamingResponse
     from starlette.concurrency import run_in_threadpool
 
@@ -357,10 +376,17 @@ async def get_class_batch_blanks_pdf(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Class '{class_id}' not found.")
     assert_class_access(cls_obj, normalize_teacher_uuid(x_teacher_uuid))
 
-    stmt_stu = select(StudentModel).where(StudentModel.class_id == class_id).order_by(StudentModel.last_name, StudentModel.first_name)
+    stmt_stu = (
+        select(StudentModel)
+        .where(StudentModel.class_id == class_id)
+        .order_by(StudentModel.last_name, StudentModel.first_name)
+    )
     students = (await db.execute(stmt_stu)).scalars().all()
     if not students:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"No students in class '{class_id}' to generate batch blanks.")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"No students in class '{class_id}' to generate batch blanks.",
+        )
 
     stmt_test = select(AssembledTestModel).where(AssembledTestModel.test_id == assignment_id)
     test_obj = (await db.execute(stmt_test)).scalar_one_or_none()
@@ -393,4 +419,3 @@ async def get_class_batch_blanks_pdf(
         media_type="application/pdf",
         headers={"Content-Disposition": f'inline; filename="{filename}"'},
     )
-

@@ -1,4 +1,5 @@
 from pathlib import Path
+
 from pydantic_settings import BaseSettings
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -9,7 +10,7 @@ class Settings(BaseSettings):
     API_V1_STR: str = "/api/v1"
     DATABASE_URL: str = f"sqlite+aiosqlite:///{(BACKEND_DIR / 'tatar_ocr.db').as_posix()}"
     CORS_ORIGINS: list[str] = ["*"]
-    
+
     # OCR and A4 Physical Template Specs
     MAX_QUESTIONS_PER_PAGE: int = 8
     CELL_WIDTH_MM: float = 10.0
@@ -31,11 +32,8 @@ class Settings(BaseSettings):
     YANDEX_OCR_URL: str = "https://ocr.api.cloud.yandex.net/ocr/v1/recognizeText"
     YANDEX_GPT_URL: str = "https://llm.api.cloud.yandex.net/foundationModels/v1/completion"
     TASK_EXTRACTOR_MOCK_MODE: bool = False
-    
-    model_config = {
-        "case_sensitive": True,
-        "env_file": (".env", "../.env")
-    }
+
+    model_config = {"case_sensitive": True, "env_file": (".env", "../.env")}
+
 
 settings = Settings()
-

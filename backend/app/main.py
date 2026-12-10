@@ -1,20 +1,21 @@
 import json
 import logging
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request, status
-from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from starlette.exceptions import HTTPException as StarletteHTTPException
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import settings
-from app.core.database import init_db, AsyncSessionLocal
-from app.models.task import TaskBankModel
-from app.models.test import AssembledTestModel
-from app.models.teacher import TeacherModel
-from app.models.school import ClassModel, StudentModel, ClassAssignmentModel
-from app.routers import constructor, assignments, auth, classes, submissions, analytics, reports, model
+from app.core.database import AsyncSessionLocal, init_db
 from app.generators.phonetics import build_expected_cells
+from app.models.school import ClassAssignmentModel, ClassModel, StudentModel
+from app.models.task import TaskBankModel
+from app.models.teacher import TeacherModel
+from app.models.test import AssembledTestModel
+from app.routers import analytics, assignments, auth, classes, constructor, model, reports, submissions
 
 logger = logging.getLogger("tatar_ocr.api")
 
@@ -194,6 +195,7 @@ INITIAL_STUDENTS = [
     ("stu_05", "Исмәгыйлев", "Булат", "Айдар улы", "Исмәгыйлев Булат Айдар улы", "Исмәгыйлев Б."),
 ]
 
+
 async def seed_initial_data():
     async with AsyncSessionLocal() as session:
         result = await session.execute(select(TaskBankModel).where(TaskBankModel.language == "tt").limit(1))
@@ -257,7 +259,7 @@ async def seed_initial_data():
         # Seed initial assembled test
         asm_res = await session.execute(select(AssembledTestModel).where(AssembledTestModel.test_id == "TAT-2026-Q1"))
         existing_asm = asm_res.scalar_one_or_none()
-        
+
         template_geometry = {
             "format": "A4",
             "corner_aruco_dict": settings.ARUCO_DICT,
@@ -269,17 +271,89 @@ async def seed_initial_data():
         }
 
         v1_questions = [
-            {"question_number": 1, "marker_id": 11, "prompt": "Куегыз сүзне юнәлеш килешендә: китап ->", "topic_tag": "case_dative", "topic_name_tt": "Юнәлеш килеше", "cell_count": 8, "expected_answer": "КИТАПКА", "expected_cells": build_expected_cells("КИТАПКА", 8)},
-            {"question_number": 2, "marker_id": 12, "prompt": "Куегыз сүзне чыгыш килешендә: өстәл ->", "topic_tag": "case_ablative", "topic_name_tt": "Чыгыш килеше", "cell_count": 8, "expected_answer": "ӨСТӘЛДӘН", "expected_cells": build_expected_cells("ӨСТӘЛДӘН", 8)},
-            {"question_number": 3, "marker_id": 13, "prompt": "Сүзгә күплек сан кушымчасын ялгагыз: бала ->", "topic_tag": "plural_affixes", "topic_name_tt": "Күплек сан", "cell_count": 8, "expected_answer": "БАЛАЛАР", "expected_cells": build_expected_cells("БАЛАЛАР", 8)},
-            {"question_number": 4, "marker_id": 14, "prompt": "Сүзгә күплек сан кушымчасын ялгагыз: урман ->", "topic_tag": "plural_affixes", "topic_name_tt": "Күплек сан", "cell_count": 8, "expected_answer": "УРМАННАР", "expected_cells": build_expected_cells("УРМАННАР", 8)}
+            {
+                "question_number": 1,
+                "marker_id": 11,
+                "prompt": "Куегыз сүзне юнәлеш килешендә: китап ->",
+                "topic_tag": "case_dative",
+                "topic_name_tt": "Юнәлеш килеше",
+                "cell_count": 8,
+                "expected_answer": "КИТАПКА",
+                "expected_cells": build_expected_cells("КИТАПКА", 8),
+            },
+            {
+                "question_number": 2,
+                "marker_id": 12,
+                "prompt": "Куегыз сүзне чыгыш килешендә: өстәл ->",
+                "topic_tag": "case_ablative",
+                "topic_name_tt": "Чыгыш килеше",
+                "cell_count": 8,
+                "expected_answer": "ӨСТӘЛДӘН",
+                "expected_cells": build_expected_cells("ӨСТӘЛДӘН", 8),
+            },
+            {
+                "question_number": 3,
+                "marker_id": 13,
+                "prompt": "Сүзгә күплек сан кушымчасын ялгагыз: бала ->",
+                "topic_tag": "plural_affixes",
+                "topic_name_tt": "Күплек сан",
+                "cell_count": 8,
+                "expected_answer": "БАЛАЛАР",
+                "expected_cells": build_expected_cells("БАЛАЛАР", 8),
+            },
+            {
+                "question_number": 4,
+                "marker_id": 14,
+                "prompt": "Сүзгә күплек сан кушымчасын ялгагыз: урман ->",
+                "topic_tag": "plural_affixes",
+                "topic_name_tt": "Күплек сан",
+                "cell_count": 8,
+                "expected_answer": "УРМАННАР",
+                "expected_cells": build_expected_cells("УРМАННАР", 8),
+            },
         ]
 
         v2_questions = [
-            {"question_number": 1, "marker_id": 11, "prompt": "Куегыз сүзне чыгыш килешендә: өстәл ->", "topic_tag": "case_ablative", "topic_name_tt": "Чыгыш килеше", "cell_count": 8, "expected_answer": "ӨСТӘЛДӘН", "expected_cells": build_expected_cells("ӨСТӘЛДӘН", 8)},
-            {"question_number": 2, "marker_id": 12, "prompt": "Сүзгә күплек сан кушымчасын ялгагыз: бала ->", "topic_tag": "plural_affixes", "topic_name_tt": "Күплек сан", "cell_count": 8, "expected_answer": "БАЛАЛАР", "expected_cells": build_expected_cells("БАЛАЛАР", 8)},
-            {"question_number": 3, "marker_id": 13, "prompt": "Сүзгә күплек сан кушымчасын ялгагыз: урман ->", "topic_tag": "plural_affixes", "topic_name_tt": "Күплек сан", "cell_count": 8, "expected_answer": "УРМАННАР", "expected_cells": build_expected_cells("УРМАННАР", 8)},
-            {"question_number": 4, "marker_id": 14, "prompt": "Куегыз сүзне юнәлеш килешендә: китап ->", "topic_tag": "case_dative", "topic_name_tt": "Юнәлеш килеше", "cell_count": 8, "expected_answer": "КИТАПКА", "expected_cells": build_expected_cells("КИТАПКА", 8)}
+            {
+                "question_number": 1,
+                "marker_id": 11,
+                "prompt": "Куегыз сүзне чыгыш килешендә: өстәл ->",
+                "topic_tag": "case_ablative",
+                "topic_name_tt": "Чыгыш килеше",
+                "cell_count": 8,
+                "expected_answer": "ӨСТӘЛДӘН",
+                "expected_cells": build_expected_cells("ӨСТӘЛДӘН", 8),
+            },
+            {
+                "question_number": 2,
+                "marker_id": 12,
+                "prompt": "Сүзгә күплек сан кушымчасын ялгагыз: бала ->",
+                "topic_tag": "plural_affixes",
+                "topic_name_tt": "Күплек сан",
+                "cell_count": 8,
+                "expected_answer": "БАЛАЛАР",
+                "expected_cells": build_expected_cells("БАЛАЛАР", 8),
+            },
+            {
+                "question_number": 3,
+                "marker_id": 13,
+                "prompt": "Сүзгә күплек сан кушымчасын ялгагыз: урман ->",
+                "topic_tag": "plural_affixes",
+                "topic_name_tt": "Күплек сан",
+                "cell_count": 8,
+                "expected_answer": "УРМАННАР",
+                "expected_cells": build_expected_cells("УРМАННАР", 8),
+            },
+            {
+                "question_number": 4,
+                "marker_id": 14,
+                "prompt": "Куегыз сүзне юнәлеш килешендә: китап ->",
+                "topic_tag": "case_dative",
+                "topic_name_tt": "Юнәлеш килеше",
+                "cell_count": 8,
+                "expected_answer": "КИТАПКА",
+                "expected_cells": build_expected_cells("КИТАПКА", 8),
+            },
         ]
 
         bundle_data = {
@@ -291,15 +365,15 @@ async def seed_initial_data():
                     "variant_id": 1,
                     "qr_signature": '{"tid":"TAT-2026-Q1","var":1,"page":1,"tot":1,"n_q":4}',
                     "template_geometry": template_geometry,
-                    "questions": v1_questions
+                    "questions": v1_questions,
                 },
                 {
                     "variant_id": 2,
                     "qr_signature": '{"tid":"TAT-2026-Q1","var":2,"page":1,"tot":1,"n_q":4}',
                     "template_geometry": template_geometry,
-                    "questions": v2_questions
-                }
-            ]
+                    "questions": v2_questions,
+                },
+            ],
         }
 
         if not existing_asm:
@@ -316,8 +390,7 @@ async def seed_initial_data():
         # Seed initial assignment to class 7-A
         ca_res = await session.execute(
             select(ClassAssignmentModel).where(
-                (ClassAssignmentModel.class_id == "cls_7a_2026") &
-                (ClassAssignmentModel.assignment_id == "TAT-2026-Q1")
+                (ClassAssignmentModel.class_id == "cls_7a_2026") & (ClassAssignmentModel.assignment_id == "TAT-2026-Q1")
             )
         )
         if not ca_res.scalar_one_or_none():
@@ -344,19 +417,93 @@ async def seed_initial_data():
             )
             await session.commit()
 
-        ru_asm_res = await session.execute(select(AssembledTestModel).where(AssembledTestModel.test_id == "RUS-2026-Q1"))
+        ru_asm_res = await session.execute(
+            select(AssembledTestModel).where(AssembledTestModel.test_id == "RUS-2026-Q1")
+        )
         if not ru_asm_res.scalar_one_or_none():
             ru_v1_questions = [
-                {"question_number": 1, "marker_id": 11, "prompt": "Вставьте букву и запишите слово целиком (ЖИ–ШИ): маш_на ->", "topic_tag": "ru_orthogram_combinations", "topic_name_tt": "Правописание ЖИ–ШИ, ЧА–ЩА, ЧУ–ЩУ", "cell_count": 8, "expected_answer": "МАШИНА", "expected_cells": build_expected_cells("МАШИНА", 8)},
-                {"question_number": 2, "marker_id": 12, "prompt": "Вставьте парную согласную (проверочное слово: дубы): ду_ ->", "topic_tag": "ru_paired_consonant", "topic_name_tt": "Парная согласная в корне слова", "cell_count": 1, "expected_answer": "Б", "expected_cells": build_expected_cells("Б", 1)},
-                {"question_number": 3, "marker_id": 13, "prompt": "Определите род существительного (М — мужской, Ж — женский, С — средний): солнце ->", "topic_tag": "ru_noun_gender", "topic_name_tt": "Род имён существительных", "cell_count": 1, "expected_answer": "С", "expected_cells": build_expected_cells("С", 1)},
-                {"question_number": 4, "marker_id": 14, "prompt": "Подберите антоним (противоположное по смыслу слово): день ->", "topic_tag": "ru_antonyms", "topic_name_tt": "Антонимы (слова с противоположным значением)", "cell_count": 8, "expected_answer": "НОЧЬ", "expected_cells": build_expected_cells("НОЧЬ", 8)},
+                {
+                    "question_number": 1,
+                    "marker_id": 11,
+                    "prompt": "Вставьте букву и запишите слово целиком (ЖИ–ШИ): маш_на ->",
+                    "topic_tag": "ru_orthogram_combinations",
+                    "topic_name_tt": "Правописание ЖИ–ШИ, ЧА–ЩА, ЧУ–ЩУ",
+                    "cell_count": 8,
+                    "expected_answer": "МАШИНА",
+                    "expected_cells": build_expected_cells("МАШИНА", 8),
+                },
+                {
+                    "question_number": 2,
+                    "marker_id": 12,
+                    "prompt": "Вставьте парную согласную (проверочное слово: дубы): ду_ ->",
+                    "topic_tag": "ru_paired_consonant",
+                    "topic_name_tt": "Парная согласная в корне слова",
+                    "cell_count": 1,
+                    "expected_answer": "Б",
+                    "expected_cells": build_expected_cells("Б", 1),
+                },
+                {
+                    "question_number": 3,
+                    "marker_id": 13,
+                    "prompt": "Определите род существительного (М — мужской, Ж — женский, С — средний): солнце ->",
+                    "topic_tag": "ru_noun_gender",
+                    "topic_name_tt": "Род имён существительных",
+                    "cell_count": 1,
+                    "expected_answer": "С",
+                    "expected_cells": build_expected_cells("С", 1),
+                },
+                {
+                    "question_number": 4,
+                    "marker_id": 14,
+                    "prompt": "Подберите антоним (противоположное по смыслу слово): день ->",
+                    "topic_tag": "ru_antonyms",
+                    "topic_name_tt": "Антонимы (слова с противоположным значением)",
+                    "cell_count": 8,
+                    "expected_answer": "НОЧЬ",
+                    "expected_cells": build_expected_cells("НОЧЬ", 8),
+                },
             ]
             ru_v2_questions = [
-                {"question_number": 1, "marker_id": 11, "prompt": "Подберите антоним (противоположное по смыслу слово): день ->", "topic_tag": "ru_antonyms", "topic_name_tt": "Антонимы (слова с противоположным значением)", "cell_count": 8, "expected_answer": "НОЧЬ", "expected_cells": build_expected_cells("НОЧЬ", 8)},
-                {"question_number": 2, "marker_id": 12, "prompt": "Вставьте букву и запишите слово целиком (ЖИ–ШИ): маш_на ->", "topic_tag": "ru_orthogram_combinations", "topic_name_tt": "Правописание ЖИ–ШИ, ЧА–ЩА, ЧУ–ЩУ", "cell_count": 8, "expected_answer": "МАШИНА", "expected_cells": build_expected_cells("МАШИНА", 8)},
-                {"question_number": 3, "marker_id": 13, "prompt": "Определите род существительного (М — мужской, Ж — женский, С — средний): солнце ->", "topic_tag": "ru_noun_gender", "topic_name_tt": "Род имён существительных", "cell_count": 1, "expected_answer": "С", "expected_cells": build_expected_cells("С", 1)},
-                {"question_number": 4, "marker_id": 14, "prompt": "Вставьте парную согласную (проверочное слово: дубы): ду_ ->", "topic_tag": "ru_paired_consonant", "topic_name_tt": "Парная согласная в корне слова", "cell_count": 1, "expected_answer": "Б", "expected_cells": build_expected_cells("Б", 1)},
+                {
+                    "question_number": 1,
+                    "marker_id": 11,
+                    "prompt": "Подберите антоним (противоположное по смыслу слово): день ->",
+                    "topic_tag": "ru_antonyms",
+                    "topic_name_tt": "Антонимы (слова с противоположным значением)",
+                    "cell_count": 8,
+                    "expected_answer": "НОЧЬ",
+                    "expected_cells": build_expected_cells("НОЧЬ", 8),
+                },
+                {
+                    "question_number": 2,
+                    "marker_id": 12,
+                    "prompt": "Вставьте букву и запишите слово целиком (ЖИ–ШИ): маш_на ->",
+                    "topic_tag": "ru_orthogram_combinations",
+                    "topic_name_tt": "Правописание ЖИ–ШИ, ЧА–ЩА, ЧУ–ЩУ",
+                    "cell_count": 8,
+                    "expected_answer": "МАШИНА",
+                    "expected_cells": build_expected_cells("МАШИНА", 8),
+                },
+                {
+                    "question_number": 3,
+                    "marker_id": 13,
+                    "prompt": "Определите род существительного (М — мужской, Ж — женский, С — средний): солнце ->",
+                    "topic_tag": "ru_noun_gender",
+                    "topic_name_tt": "Род имён существительных",
+                    "cell_count": 1,
+                    "expected_answer": "С",
+                    "expected_cells": build_expected_cells("С", 1),
+                },
+                {
+                    "question_number": 4,
+                    "marker_id": 14,
+                    "prompt": "Вставьте парную согласную (проверочное слово: дубы): ду_ ->",
+                    "topic_tag": "ru_paired_consonant",
+                    "topic_name_tt": "Парная согласная в корне слова",
+                    "cell_count": 1,
+                    "expected_answer": "Б",
+                    "expected_cells": build_expected_cells("Б", 1),
+                },
             ]
             ru_bundle = {
                 "assignment_id": "RUS-2026-Q1",
@@ -391,11 +538,13 @@ async def seed_initial_data():
             )
             await session.commit()
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
     await seed_initial_data()
     yield
+
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -413,12 +562,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 @app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request: Request, exc: StarletteHTTPException):
     return JSONResponse(
         status_code=exc.status_code,
         content={"detail": exc.detail, "status_code": exc.status_code},
     )
+
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
@@ -427,6 +578,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={"detail": "Internal server error", "status_code": 500},
     )
+
 
 app.include_router(constructor.router, prefix=settings.API_V1_STR)
 app.include_router(assignments.router, prefix=settings.API_V1_STR)
@@ -437,7 +589,7 @@ app.include_router(analytics.router, prefix=settings.API_V1_STR)
 app.include_router(reports.router, prefix=settings.API_V1_STR)
 app.include_router(model.router, prefix=settings.API_V1_STR)
 
+
 @app.get("/health", tags=["System"])
 async def health_check():
     return {"status": "ok", "service": settings.PROJECT_NAME}
-
