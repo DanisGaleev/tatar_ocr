@@ -21,34 +21,34 @@
     {
       "id": "AC-3",
       "description": "Ruff lint passes across the entire repository with 0 errors",
-      "status": "FAIL",
+      "status": "PASS",
       "command": ".\\.venv\\Scripts\\ruff.exe check .",
-      "evidence": "",
-      "verified_at": ""
+      "evidence": "All checks passed! (exit 0)",
+      "verified_at": "2026-12-10T19:43:00+03:00"
     },
     {
       "id": "AC-4",
       "description": "Ruff format check passes across the entire repository with 0 reformats needed",
-      "status": "FAIL",
+      "status": "PASS",
       "command": ".\\.venv\\Scripts\\ruff.exe format --check .",
-      "evidence": "",
-      "verified_at": ""
+      "evidence": "167 files already formatted (exit 0)",
+      "verified_at": "2026-12-10T19:43:00+03:00"
     },
     {
       "id": "AC-5",
       "description": "Pyright type check passes across the entire repository with 0 errors",
-      "status": "FAIL",
+      "status": "PASS",
       "command": ".\\.venv\\Scripts\\pyright.exe",
-      "evidence": "",
-      "verified_at": ""
+      "evidence": "0 errors, 0 warnings, 0 informations (exit 0)",
+      "verified_at": "2026-12-10T19:43:00+03:00"
     },
     {
       "id": "AC-6",
       "description": "Pre-commit runs all hooks cleanly on all files",
-      "status": "FAIL",
+      "status": "PASS",
       "command": ".\\.venv\\Scripts\\pre-commit.exe run --all-files",
-      "evidence": "",
-      "verified_at": ""
+      "evidence": "ruff check...Passed; ruff format...Passed (exit 0)",
+      "verified_at": "2026-12-10T19:43:00+03:00"
     },
     {
       "id": "AC-7",
@@ -61,18 +61,18 @@
     {
       "id": "GATE-BACKEND",
       "description": "Backend pytest suite passes after final edit (200+ tests, 0 failures)",
-      "status": "FAIL",
+      "status": "PASS",
       "command": ".\\.venv\\Scripts\\python.exe -m pytest backend\\tests -q",
-      "evidence": "",
-      "verified_at": ""
+      "evidence": "200 passed in 18.61s (exit 0)",
+      "verified_at": "2026-12-10T19:43:00+03:00"
     },
     {
       "id": "GATE-SPECS",
       "description": "Living specs unchanged (no unintended contract drift in openapi_specification.yaml / api_specification.md / pipeline_spec.json) and STATUS.md updated",
-      "status": "FAIL",
-      "command": "",
-      "evidence": "",
-      "verified_at": ""
+      "status": "PASS",
+      "command": "git diff main -- openapi_specification.yaml api_specification.md pipeline_spec.json native/ backend/requirements.txt",
+      "evidence": "Empty diff on protected contracts/specs/native/requirements; DDL_PARITY_DIFFS: 0; STATUS.md updated",
+      "verified_at": "2026-12-10T19:44:00+03:00"
     }
   ]
 }

@@ -9,11 +9,11 @@
 
 ## Active Change
 
-- *None* (`harness/changes/active/` contains only `.gitkeep`; Stages 1–3 archived).
+- `ruff-pyright-code-quality` on branch `chore/ruff-pyright-code-quality` (`reviews/review.md`: `accept-with-notes`, ready for PR merge & archival confirmation).
 
 ## Session Handoff (for next agent session)
 
-- **Current focus:** All three backend audit stages (`backend-critical-correctness`, `backend-ocr-pdf-generators-contract`, `backend-auth-manifest-openapi-sync`) are complete and archived (`162 passed`, 0 warnings). Ready for git review/commit and Android NDK `.so` rebuild in `kara_kuyan_frontend`.
+- **Current focus:** Configured Ruff (`0.17.6`), `pre-commit` (`ruff-pre-commit v0.17.6`), and Pyright CLI/LSP (`1.1.414`, `pyrightconfig.json`), updated `AGENTS.md`, and resolved all lint/format/type findings across 5 isolated worktrees (`0` Ruff errors, `167` formatted files, `0` Pyright errors, `200 passed` backend tests, `0` SQLite DDL diffs).
 - **Known note for existing DBs:** Pre-existing `tatar_ocr.db` files on disk created before Stage 1 lack new `SubmissionModel`/`ClassAssignmentModel` FK and unique constraints (`Base.metadata.create_all` does not alter existing tables); recreate or migrate local dev `.db` if needed.
 - **Known discrepancy in docs to keep in mind:** `README.md` currently prints `--onnx` for `v3/evaluate_blanks.py`, whereas the actual CLI flag in `v3/evaluate_blanks.py` is `--model`.
 - **Cross-repo open contract items (from `kara_kuyan_frontend` integration):**
