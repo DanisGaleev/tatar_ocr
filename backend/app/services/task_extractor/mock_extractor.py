@@ -1,11 +1,12 @@
 import logging
-from typing import Optional, List, Dict
-from app.services.task_extractor.base import BaseOCRClient, BaseLLMTaskClassifier, ExtractedTaskResult
+
+from app.services.task_extractor.base import BaseLLMTaskClassifier, BaseOCRClient, ExtractedTaskResult
 
 logger = logging.getLogger(__name__)
 
+
 class MockOCRClient(BaseOCRClient):
-    def __init__(self, default_text: Optional[str] = None):
+    def __init__(self, default_text: str | None = None):
         self.default_text = default_text
 
     async def recognize_text(
@@ -27,14 +28,17 @@ class MockLLMTaskClassifier(BaseLLMTaskClassifier):
     async def classify_and_extract(
         self,
         ocr_text: str,
-        supported_types: List[Dict[str, str]],
-        grade_hint: Optional[int] = None,
+        supported_types: list[dict[str, str]],
+        grade_hint: int | None = None,
         language: str = "tt",
     ) -> ExtractedTaskResult:
         text_lower = ocr_text.lower()
 
         # 1. Check for unsupported tasks (essay, long text, drawings)
-        if any(w in text_lower for w in ["инша", "сочинение", "изложение", "рәсем ясагыз", "текст языгыз", "хикәя", "нарисуйте"]):
+        if any(
+            w in text_lower
+            for w in ["инша", "сочинение", "изложение", "рәсем ясагыз", "текст языгыз", "хикәя", "нарисуйте"]
+        ):
             return ExtractedTaskResult(
                 is_supported=False,
                 unsupported_reason="Задание требует написания развернутого сочинения/изложения, что не поддерживается бланками с ячейками (максимум 12 букв)",

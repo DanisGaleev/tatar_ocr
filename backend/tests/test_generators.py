@@ -1,10 +1,13 @@
-import pytest
 import random
-from app.generators.registry import registry
+
+import pytest
+
+from app.generators.antonyms import AntonymsGenerator
 from app.generators.case_inflection import CaseInflectionGenerator
 from app.generators.plural_affixes import PluralAffixesGenerator
-from app.generators.antonyms import AntonymsGenerator
+from app.generators.registry import registry
 from app.generators.translation import TranslationGenerator
+
 
 class TestTaskGeneratorsAndDeterminism:
     """Verifies deterministic reproducibility, random seed isolation, and generator accuracy."""
@@ -55,12 +58,12 @@ class TestTaskGeneratorsAndDeterminism:
         """Ensures passing a seed does not contaminate Python's global random generator."""
         random.seed(12345)
         expected_next_rand = random.random()
-        
+
         # Reset and run our generator with a different seed
         random.seed(12345)
         gen = CaseInflectionGenerator()
         _ = gen.generate(seed=99999)
-        
+
         # Global random stream must continue uninterrupted
         actual_next_rand = random.random()
         assert actual_next_rand == expected_next_rand
@@ -92,7 +95,7 @@ class TestTaskGeneratorsAndDeterminism:
     def test_batch_generation_respects_count_and_no_empty_fields(self):
         gen = CaseInflectionGenerator()
         batch = gen.generate_batch(count=5, seed=54321)
-        
+
         assert len(batch) == 5
         for item in batch:
             assert item.prompt_tt
@@ -114,7 +117,7 @@ class TestTaskGeneratorsAndDeterminism:
         assert bundle["assignment_id"] == "TAT-TEST-01"
         assert bundle["total_variants"] == 2
         assert len(bundle["variants"]) == 2
-        
+
         var1 = bundle["variants"][0]
         assert len(var1["questions"]) == 8
         assert var1["template_geometry"]["format"] == "A4"

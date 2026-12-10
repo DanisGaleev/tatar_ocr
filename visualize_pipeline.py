@@ -7,23 +7,25 @@ Tatar OCR - Pipeline Visualizer & Web Uploader.
 - Использует актуальную модель v4 INT8.
 """
 
-import sys
-import json
-import time
-import base64
 import argparse
+import base64
+import contextlib
+import io
+import json
+import sys
+import time
 import webbrowser
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from http.server import HTTPServer, BaseHTTPRequestHandler
+
+import cv2
+import numpy as np
 
 WORKSPACE_DIR = Path(__file__).resolve().parent
 if str(WORKSPACE_DIR) not in sys.path:
     sys.path.insert(0, str(WORKSPACE_DIR))
 
-import cv2
-import numpy as np
-
-from blank_pipeline import BlankOCRScanner
+from blank_pipeline import BlankOCRScanner  # noqa: E402
 
 DEFAULT_MODEL = "models/tatar_ocr_v4_handwritten39_int8.onnx"
 LOW_CONF_THRESHOLD = 85.0
@@ -40,13 +42,15 @@ def _serialize_cells(cells: list[dict]) -> list[dict]:
         raw_top3 = cell.get("top3") or cell.get("result", {}).get("top3", [])
         top3 = [(str(ch), round(float(conf), 1)) for ch, conf in raw_top3]
         cell_idx = cell.get("cell_idx")
-        serialized.append({
-            "cell_idx": int(cell_idx) if cell_idx is not None else None,
-            "char": cell.get("char", " "),
-            "confidence": round(float(cell.get("confidence", 0.0)), 1),
-            "is_empty": bool(cell.get("is_empty", True)),
-            "top3": top3,
-        })
+        serialized.append(
+            {
+                "cell_idx": int(cell_idx) if cell_idx is not None else None,
+                "char": cell.get("char", " "),
+                "confidence": round(float(cell.get("confidence", 0.0)), 1),
+                "is_empty": bool(cell.get("is_empty", True)),
+                "top3": top3,
+            }
+        )
     return serialized
 
 
@@ -79,17 +83,17 @@ def format_cli_output(result: dict) -> str:
     lines.append(f"ФИО ученика:        {result.get('student_name') or '(не заполнено)'}")
     lines.append("-" * 65)
     lines.append("ОТВЕТЫ НА ВОПРОСЫ:")
-    
+
     questions = result.get("questions", [])
     for q in questions:
         q_num = q.get("q_num")
         text = q.get("text", "")
         cells = q.get("cells", [])
-        
+
         # Средняя уверенность по заполненным буквам
         filled_confs = [c.get("confidence", 0.0) for c in cells if not c.get("is_empty")]
         avg_conf = (sum(filled_confs) / len(filled_confs)) if filled_confs else 100.0
-        
+
         # Подсветка сомнительных букв (< LOW_CONF_THRESHOLD)
         uncertain = [
             f"яч.{c['cell_idx']} '{c['char']}' ({c['confidence']:.1f}%)"
@@ -97,7 +101,7 @@ def format_cli_output(result: dict) -> str:
             if not c.get("is_empty") and c.get("confidence", 0.0) < LOW_CONF_THRESHOLD
         ]
         unc_str = f"  [Внимание: {', '.join(uncertain)}]" if uncertain else "  [OK]"
-        
+
         lines.append(f"  Вопрос {q_num:>2d}: {text:<16s} (уверенность: {avg_conf:5.1f}%){unc_str}")
 
     stats = result.get("stats", {})
@@ -108,7 +112,7 @@ def format_cli_output(result: dict) -> str:
     return "\n".join(lines)
 
 
-def process_single_image(scanner: BlankOCRScanner, image_path: Path, output_dir: Path = None):
+def process_single_image(scanner: BlankOCRScanner, image_path: Path, output_dir: Path | None = None):
     """Обрабатывает одно изображение, печатает результат и сохраняет аннотацию."""
     image_path = Path(image_path)
     if not image_path.exists():
@@ -160,7 +164,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 </head>
 <body class="min-h-screen p-4 md:p-8">
   <div class="max-w-6xl mx-auto space-y-6">
-    
+
     <!-- Заголовок -->
     <header class="flex flex-col md:flex-row md:items-center justify-between pb-6 border-b border-slate-800 gap-4">
       <div>
@@ -199,7 +203,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     <!-- Результаты -->
     <div id="results" class="hidden space-y-6">
-      
+
       <!-- Сводная плашка -->
       <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
         <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl">
@@ -223,7 +227,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
       <!-- Главный блок: Ответы + Аннотированное фото -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        
+
         <!-- Колонка с ответами -->
         <div class="lg:col-span-5 space-y-3">
           <h2 class="text-lg font-bold text-slate-200">Ответы на вопросы</h2>
@@ -360,7 +364,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
 
 class OCRRequestHandler(BaseHTTPRequestHandler):
-    scanner = None
+    scanner: BlankOCRScanner | None = None
 
     def log_message(self, format, *args):
         # Тихий лог для чистоты консоли
@@ -394,10 +398,10 @@ class OCRRequestHandler(BaseHTTPRequestHandler):
             parts = body.split(boundary)
             img_bytes = None
             for p in parts:
-                if b'filename="' in p and (b'\r\n\r\n' in p):
-                    header, data = p.split(b'\r\n\r\n', 1)
+                if b'filename="' in p and (b"\r\n\r\n" in p):
+                    header, data = p.split(b"\r\n\r\n", 1)
                     # Срезка завершающего \r\n--
-                    img_bytes = data.rstrip(b'\r\n--')
+                    img_bytes = data.rstrip(b"\r\n--")
                     break
 
             if not img_bytes:
@@ -415,6 +419,11 @@ class OCRRequestHandler(BaseHTTPRequestHandler):
                 return
 
             # Запуск распознавания
+            if self.scanner is None:
+                self.send_response(500)
+                self.end_headers()
+                self.wfile.write(b'{"status": "error", "error": "Scanner not initialized"}')
+                return
             res = self.scanner.process_blank(img_bgr, annotate=True)
 
             # Конвертация аннотированного скана в Base64
@@ -467,10 +476,8 @@ def run_web_server(scanner: BlankOCRScanner, port: int = DEFAULT_PORT):
     print("[*] Нажмите Ctrl+C в терминале для остановки.")
     print("=" * 65)
 
-    try:
+    with contextlib.suppress(Exception):
         webbrowser.open(url)
-    except Exception:
-        pass
 
     try:
         httpd.serve_forever()
@@ -481,15 +488,24 @@ def run_web_server(scanner: BlankOCRScanner, port: int = DEFAULT_PORT):
 
 def main():
     """CLI entry point for single-image OCR visualization or Web UI server."""
-    if hasattr(sys.stdout, "reconfigure"):
+    if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
 
     parser = argparse.ArgumentParser(description="Tatar OCR - Простой просмотрщик и распознаватель бланков")
-    parser.add_argument("image", nargs="?", default=None, help="Путь к фото любого бланка (JPG, PNG). Если не указан — открывается веб-интерфейс загрузки.")
+    parser.add_argument(
+        "image",
+        nargs="?",
+        default=None,
+        help="Путь к фото любого бланка (JPG, PNG). Если не указан — открывается веб-интерфейс загрузки.",
+    )
     parser.add_argument("--model", default=DEFAULT_MODEL, help=f"Путь к модели (по умолчанию: {DEFAULT_MODEL})")
     parser.add_argument("--output", default="output", help="Директория для сохранения результатов")
-    parser.add_argument("--web", action="store_true", help="Принудительно запустить локальный веб-интерфейс для загрузки файлов")
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"Порт локального веб-сервера (по умолчанию: {DEFAULT_PORT})")
+    parser.add_argument(
+        "--web", action="store_true", help="Принудительно запустить локальный веб-интерфейс для загрузки файлов"
+    )
+    parser.add_argument(
+        "--port", type=int, default=DEFAULT_PORT, help=f"Порт локального веб-сервера (по умолчанию: {DEFAULT_PORT})"
+    )
     args = parser.parse_args()
 
     # Инициализация сканера

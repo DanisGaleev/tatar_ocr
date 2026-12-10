@@ -1,6 +1,7 @@
 import random
 import re
-from typing import Optional, List, Dict, Any, Tuple
+from typing import Any
+
 from app.generators.base import BaseTaskGenerator, TaskDraft
 from app.generators.lexicon import (
     TEXT_COMPREHENSION_SETS,
@@ -10,7 +11,7 @@ from app.generators.lexicon import (
 _CYR_LETTERS = ["А", "Б", "В", "Г"]
 
 
-def _shuffle_mc_options(opts: List[str], answer_letter: str, rng: random.Random) -> Tuple[List[str], str]:
+def _shuffle_mc_options(opts: list[str], answer_letter: str, rng: random.Random) -> tuple[list[str], str]:
     clean_bodies = [re.sub(r"^[АБВГA-D]\)\s*", "", o.strip()) for o in opts]
     ans_upper = answer_letter.strip().upper()
     orig_idx = _CYR_LETTERS.index(ans_upper) if ans_upper in _CYR_LETTERS else 0
@@ -36,7 +37,7 @@ class TextComprehensionGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 7,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -60,7 +61,15 @@ class TextComprehensionGenerator(BaseTaskGenerator):
             metadata={"text": text, "question": q, "options": opts},
         )
 
-    def create_custom(self, text: str, question: str, options: List[str], correct_letter: str, grade_level: int = 7, **kwargs: Any) -> TaskDraft:
+    def create_custom(
+        self,
+        text: str,
+        question: str,
+        options: list[str],
+        correct_letter: str,
+        grade_level: int = 7,
+        **kwargs: Any,
+    ) -> TaskDraft:
         opts_str = "   ".join(options)
         return TaskDraft(
             task_type=self.task_type,
@@ -89,7 +98,7 @@ class TextTitleMainIdeaGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 7,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -113,7 +122,15 @@ class TextTitleMainIdeaGenerator(BaseTaskGenerator):
             metadata={"text": text, "question": q, "options": opts},
         )
 
-    def create_custom(self, text: str, question: str, options: List[str], correct_letter: str, grade_level: int = 7, **kwargs: Any) -> TaskDraft:
+    def create_custom(
+        self,
+        text: str,
+        question: str,
+        options: list[str],
+        correct_letter: str,
+        grade_level: int = 7,
+        **kwargs: Any,
+    ) -> TaskDraft:
         opts_str = "   ".join(options)
         return TaskDraft(
             task_type=self.task_type,

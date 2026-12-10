@@ -1,5 +1,3 @@
-from typing import List, Tuple, Dict
-
 # Curated Russian Primary School Curriculum Lexicon (Grades 1-4, ФГОС НОО).
 # Strict invariants:
 #   - Every expected answer fits <= 12 Russian uppercase letters (А-Я, Ё)
@@ -7,17 +5,49 @@ from typing import List, Tuple, Dict
 #   - Zero Tatar-specific letters (Ә, Ө, Ү, Җ, Ң, Һ)
 
 # 1. ЖИ-ШИ, ЧА-ЩА, ЧУ-ЩУ (unambiguous single-word stems <= 12 chars)
-ORTHOGRAM_COMBINATION_WORDS: List[str] = [
-    "жизнь", "живот", "жираф", "лыжи", "ёжик", "стрижи", "машина", "шишка",
-    "мыши", "карандаши", "тишина", "ландыши", "снежинка", "пружина",
-    "чайник", "чашка", "чайка", "часы", "начало", "причал", "перчатки",
-    "овчарка", "щавель", "площадь", "трещать", "пищать", "прощать",
-    "чудеса", "чудак", "чулан", "чулок", "чувство", "чучело", "чужой",
-    "чуткий", "щуриться", "прищур", "щупальца",
+ORTHOGRAM_COMBINATION_WORDS: list[str] = [
+    "жизнь",
+    "живот",
+    "жираф",
+    "лыжи",
+    "ёжик",
+    "стрижи",
+    "машина",
+    "шишка",
+    "мыши",
+    "карандаши",
+    "тишина",
+    "ландыши",
+    "снежинка",
+    "пружина",
+    "чайник",
+    "чашка",
+    "чайка",
+    "часы",
+    "начало",
+    "причал",
+    "перчатки",
+    "овчарка",
+    "щавель",
+    "площадь",
+    "трещать",
+    "пищать",
+    "прощать",
+    "чудеса",
+    "чудак",
+    "чулан",
+    "чулок",
+    "чувство",
+    "чучело",
+    "чужой",
+    "чуткий",
+    "щуриться",
+    "прищур",
+    "щупальца",
 ]
 
 # 2. Unstressed vowels in root: (word_gap, check_word, missing_letter, full_word, grade_min)
-UNSTRESSED_VOWEL_ITEMS: List[Tuple[str, str, str, str, int]] = [
+UNSTRESSED_VOWEL_ITEMS: list[tuple[str, str, str, str, int]] = [
     ("гр_бы", "гриб", "И", "ГРИБЫ", 1),
     ("д_жди", "дождь", "О", "ДОЖДИ", 1),
     ("сн_га", "снег", "Е", "СНЕГА", 1),
@@ -53,7 +83,7 @@ UNSTRESSED_VOWEL_ITEMS: List[Tuple[str, str, str, str, int]] = [
 ]
 
 # 3. Paired voiced/voiceless consonants: (word_gap, check_word, missing_letter, full_word, grade_min)
-PAIRED_CONSONANT_ITEMS: List[Tuple[str, str, str, str, int]] = [
+PAIRED_CONSONANT_ITEMS: list[tuple[str, str, str, str, int]] = [
     ("ду_", "дубы", "Б", "ДУБ", 2),
     ("гри_", "грибы", "Б", "ГРИБ", 2),
     ("хле_", "хлеба", "Б", "ХЛЕБ", 2),
@@ -89,7 +119,7 @@ PAIRED_CONSONANT_ITEMS: List[Tuple[str, str, str, str, int]] = [
 ]
 
 # 4. Unpronounceable consonants: (word_gap, check_word, missing_letter, full_word)
-UNPRONOUNCEABLE_CONSONANT_ITEMS: List[Tuple[str, str, str, str]] = [
+UNPRONOUNCEABLE_CONSONANT_ITEMS: list[tuple[str, str, str, str]] = [
     ("со_нце", "солнышко", "Л", "СОЛНЦЕ"),
     ("сер_це", "сердечко", "Д", "СЕРДЦЕ"),
     ("звёз_ный", "звезда", "Д", "ЗВЁЗДНЫЙ"),
@@ -113,7 +143,7 @@ UNPRONOUNCEABLE_CONSONANT_ITEMS: List[Tuple[str, str, str, str]] = [
 ]
 
 # 5. Separating Ъ and Ь: (word_gap, missing_sign, full_word)
-SOFT_HARD_SIGN_ITEMS: List[Tuple[str, str, str]] = [
+SOFT_HARD_SIGN_ITEMS: list[tuple[str, str, str]] = [
     ("под_езд", "Ъ", "ПОДЪЕЗД"),
     ("об_явление", "Ъ", "ОБЪЯВЛЕНИЕ"),
     ("с_езд", "Ъ", "СЪЕЗД"),
@@ -147,7 +177,7 @@ SOFT_HARD_SIGN_ITEMS: List[Tuple[str, str, str]] = [
 ]
 
 # 6. Dictionary words (Grades 1-4): (word_gap, full_word, grade_level)
-DICTIONARY_WORDS_ITEMS: List[Tuple[str, str, int]] = [
+DICTIONARY_WORDS_ITEMS: list[tuple[str, str, int]] = [
     ("к_рова", "КОРОВА", 1),
     ("с_бака", "СОБАКА", 1),
     ("м_дведь", "МЕДВЕДЬ", 1),
@@ -199,17 +229,41 @@ DICTIONARY_WORDS_ITEMS: List[Tuple[str, str, int]] = [
 ]
 
 # 7. Noun gender: (word, gender_code) -> М / Ж / С
-NOUN_GENDER_ITEMS: List[Tuple[str, str]] = [
-    ("стол", "М"), ("дом", "М"), ("лес", "М"), ("карандаш", "М"), ("ученик", "М"),
-    ("город", "М"), ("мороз", "М"), ("ветер", "М"), ("конь", "М"), ("день", "М"),
-    ("книга", "Ж"), ("школа", "Ж"), ("река", "Ж"), ("тетрадь", "Ж"), ("девочка", "Ж"),
-    ("страна", "Ж"), ("ночь", "Ж"), ("дверь", "Ж"), ("кровать", "Ж"), ("сирень", "Ж"),
-    ("окно", "С"), ("море", "С"), ("поле", "С"), ("солнце", "С"), ("облако", "С"),
-    ("дерево", "С"), ("яблоко", "С"), ("письмо", "С"), ("зеркало", "С"), ("озеро", "С"),
+NOUN_GENDER_ITEMS: list[tuple[str, str]] = [
+    ("стол", "М"),
+    ("дом", "М"),
+    ("лес", "М"),
+    ("карандаш", "М"),
+    ("ученик", "М"),
+    ("город", "М"),
+    ("мороз", "М"),
+    ("ветер", "М"),
+    ("конь", "М"),
+    ("день", "М"),
+    ("книга", "Ж"),
+    ("школа", "Ж"),
+    ("река", "Ж"),
+    ("тетрадь", "Ж"),
+    ("девочка", "Ж"),
+    ("страна", "Ж"),
+    ("ночь", "Ж"),
+    ("дверь", "Ж"),
+    ("кровать", "Ж"),
+    ("сирень", "Ж"),
+    ("окно", "С"),
+    ("море", "С"),
+    ("поле", "С"),
+    ("солнце", "С"),
+    ("облако", "С"),
+    ("дерево", "С"),
+    ("яблоко", "С"),
+    ("письмо", "С"),
+    ("зеркало", "С"),
+    ("озеро", "С"),
 ]
 
 # 8. Noun number: (singular, plural) -> all plural <= 12 chars
-NOUN_NUMBER_ITEMS: List[Tuple[str, str]] = [
+NOUN_NUMBER_ITEMS: list[tuple[str, str]] = [
     ("книга", "КНИГИ"),
     ("тетрадь", "ТЕТРАДИ"),
     ("школа", "ШКОЛЫ"),
@@ -243,17 +297,41 @@ NOUN_NUMBER_ITEMS: List[Tuple[str, str]] = [
 ]
 
 # 9. Parts of speech: (word, code) -> С / П / Г (zero homonyms)
-PARTS_OF_SPEECH_ITEMS: List[Tuple[str, str]] = [
-    ("школа", "С"), ("ученик", "С"), ("тетрадь", "С"), ("солнце", "С"), ("ветер", "С"),
-    ("река", "С"), ("радость", "С"), ("молоко", "С"), ("город", "С"), ("берёза", "С"),
-    ("весёлый", "П"), ("синий", "П"), ("большой", "П"), ("зимний", "П"), ("чистый", "П"),
-    ("сладкий", "П"), ("добрый", "П"), ("ранний", "П"), ("звонкий", "П"), ("смелый", "П"),
-    ("читает", "Г"), ("пишет", "Г"), ("рисует", "Г"), ("бежит", "Г"), ("поёт", "Г"),
-    ("строит", "Г"), ("светит", "Г"), ("летит", "Г"), ("учит", "Г"), ("думает", "Г"),
+PARTS_OF_SPEECH_ITEMS: list[tuple[str, str]] = [
+    ("школа", "С"),
+    ("ученик", "С"),
+    ("тетрадь", "С"),
+    ("солнце", "С"),
+    ("ветер", "С"),
+    ("река", "С"),
+    ("радость", "С"),
+    ("молоко", "С"),
+    ("город", "С"),
+    ("берёза", "С"),
+    ("весёлый", "П"),
+    ("синий", "П"),
+    ("большой", "П"),
+    ("зимний", "П"),
+    ("чистый", "П"),
+    ("сладкий", "П"),
+    ("добрый", "П"),
+    ("ранний", "П"),
+    ("звонкий", "П"),
+    ("смелый", "П"),
+    ("читает", "Г"),
+    ("пишет", "Г"),
+    ("рисует", "Г"),
+    ("бежит", "Г"),
+    ("поёт", "Г"),
+    ("строит", "Г"),
+    ("светит", "Г"),
+    ("летит", "Г"),
+    ("учит", "Г"),
+    ("думает", "Г"),
 ]
 
 # 10. Noun cases: (phrase_with_caps_target, case_code) -> И / Р / Д / В / Т / П
-RU_CASE_LABELS: Dict[str, str] = {
+RU_CASE_LABELS: dict[str, str] = {
     "И": "Именительный",
     "Р": "Родительный",
     "Д": "Дательный",
@@ -262,7 +340,7 @@ RU_CASE_LABELS: Dict[str, str] = {
     "П": "Предложный",
 }
 
-NOUN_CASE_ITEMS: List[Tuple[str, str]] = [
+NOUN_CASE_ITEMS: list[tuple[str, str]] = [
     ("УЧЕНИК решает задачу", "И"),
     ("СОЛНЦЕ светит ярко", "И"),
     ("КНИГА лежит на парте", "И"),
@@ -296,7 +374,7 @@ NOUN_CASE_ITEMS: List[Tuple[str, str]] = [
 ]
 
 # 11. Antonyms: (word, antonym_upper) -> all <= 12 chars, no Ё ambiguity
-RU_ANTONYM_PAIRS: List[Tuple[str, str]] = [
+RU_ANTONYM_PAIRS: list[tuple[str, str]] = [
     ("день", "НОЧЬ"),
     ("добро", "ЗЛО"),
     ("правда", "ЛОЖЬ"),
@@ -332,7 +410,7 @@ RU_ANTONYM_PAIRS: List[Tuple[str, str]] = [
 ]
 
 # 12. Synonyms: (word, correct_synonym, distractors)
-RU_SYNONYM_SETS: List[Tuple[str, str, List[str]]] = [
+RU_SYNONYM_SETS: list[tuple[str, str, list[str]]] = [
     ("смелый", "храбрый", ["грустный", "холодный"]),
     ("большой", "огромный", ["мелкий", "узкий"]),
     ("быстрый", "скорый", ["медленный", "тихий"]),
@@ -356,15 +434,45 @@ RU_SYNONYM_SETS: List[Tuple[str, str, List[str]]] = [
 ]
 
 # 13. Curated phonetics word pool analyzed dynamically by analyze_russian_phonetics()
-PHONETICS_WORD_POOL: List[str] = [
-    "ёжик", "яблоко", "юла", "ель", "маяк", "заяц", "семья", "листья",
-    "конь", "день", "тетрадь", "соль", "крыльцо", "письмо", "пять", "лес",
-    "дом", "стол", "луна", "мыло", "сыр", "душ", "шар", "жук", "цапля",
-    "щи", "чаща", "май", "мяч", "люди", "зима", "река", "вода", "окно",
+PHONETICS_WORD_POOL: list[str] = [
+    "ёжик",
+    "яблоко",
+    "юла",
+    "ель",
+    "маяк",
+    "заяц",
+    "семья",
+    "листья",
+    "конь",
+    "день",
+    "тетрадь",
+    "соль",
+    "крыльцо",
+    "письмо",
+    "пять",
+    "лес",
+    "дом",
+    "стол",
+    "луна",
+    "мыло",
+    "сыр",
+    "душ",
+    "шар",
+    "жук",
+    "цапля",
+    "щи",
+    "чаща",
+    "май",
+    "мяч",
+    "люди",
+    "зима",
+    "река",
+    "вода",
+    "окно",
 ]
 
 # 14. Disjoint categories for Odd One Out
-ODD_ONE_OUT_GROUPS: Dict[str, List[str]] = {
+ODD_ONE_OUT_GROUPS: dict[str, list[str]] = {
     "мужской род": ["стол", "карандаш", "ветер", "город", "ученик", "лес"],
     "женский род": ["книга", "тетрадь", "река", "школа", "девочка", "страна"],
     "средний род": ["окно", "море", "солнце", "облако", "озеро", "письмо"],

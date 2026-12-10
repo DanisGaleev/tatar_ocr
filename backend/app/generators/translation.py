@@ -1,8 +1,9 @@
 import random
-from typing import Optional, List, Dict, Any, Tuple
+from typing import Any
+
 from app.generators.base import BaseTaskGenerator, TaskDraft
-from app.generators.phonetics import clean_word
 from app.generators.lexicon import TRANSLATION_PAIRS as DEFAULT_TRANSLATION_PAIRS
+from app.generators.phonetics import clean_word
 
 
 class TranslationGenerator(BaseTaskGenerator):
@@ -20,19 +21,19 @@ class TranslationGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
-        pairs: Optional[List[Tuple[str, str]]] = None,
+        seed: int | None = None,
+        pairs: list[tuple[str, str]] | None = None,
         grade_level: int = 5,
         **kwargs: Any,
     ) -> TaskDraft:
         rng = random.Random(seed) if seed is not None else random.Random()
         pair_pool = pairs or DEFAULT_TRANSLATION_PAIRS
         ru_word, tt_word = rng.choice(pair_pool)
-        
+
         expected_answer = tt_word.upper().strip()
         prompt = f"Тәрҗемә итегез ({ru_word}): ->"
         cell_count = max(6, len(expected_answer))
-        
+
         if cell_count > 12:
             raise ValueError(f"Expected translation '{expected_answer}' exceeds maximum A4 cell limit (12).")
 
@@ -55,15 +56,15 @@ class TranslationGenerator(BaseTaskGenerator):
         ru_word: str,
         tt_word: str,
         grade_level: int = 5,
-        custom_prompt: Optional[str] = None,
+        custom_prompt: str | None = None,
         **kwargs: Any,
     ) -> TaskDraft:
         clean_ru = ru_word.strip()
         clean_tt = clean_word(tt_word).upper()
-        
+
         prompt = custom_prompt or f"Тәрҗемә итегез ({clean_ru}): ->"
         cell_count = max(6, len(clean_tt))
-        
+
         if cell_count > 12:
             raise ValueError(f"Custom translation '{clean_tt}' exceeds maximum A4 cell limit (12).")
 

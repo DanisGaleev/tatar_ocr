@@ -1,6 +1,6 @@
 from app.services.task_extractor.base import (
-    BaseOCRClient,
     BaseLLMTaskClassifier,
+    BaseOCRClient,
     ExtractedTaskResult,
 )
 from app.services.task_extractor.service import (

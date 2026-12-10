@@ -1,9 +1,10 @@
 import random
-from typing import Optional, List, Dict, Any
+from typing import Any
+
 from app.generators.base import BaseTaskGenerator, TaskDraft
 from app.generators.lexicon import (
-    VOWEL_HARMONY_GAPS,
     TATAR_LETTERS_GAPS,
+    VOWEL_HARMONY_GAPS,
 )
 
 
@@ -22,7 +23,7 @@ class VowelHarmonyGapGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 5,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -72,7 +73,7 @@ class TatarLettersGapGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 5,
         **kwargs: Any,
     ) -> TaskDraft:

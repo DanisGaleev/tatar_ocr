@@ -1,32 +1,27 @@
-import sys
-import os
-import time
-import json
+import io
 import random
+import sys
 from pathlib import Path
-
-sys.stdout.reconfigure(encoding='utf-8', line_buffering=True)
 
 import cv2
 import numpy as np
-from PIL import Image
 import torch
-import torch.nn as nn
-from torch.utils.data import Dataset, DataLoader
+from PIL import Image
+from torch.utils.data import Dataset
 
 from tatar_ocr_augmentation import (
     TATAR_UPPERCASE,
-    get_available_fonts,
-    render_base_char,
-    generate_augmented_cell_image,
     apply_elastic_wobble,
 )
-from tatar_ocr_dataset import TatarOCRNet
+
+if isinstance(sys.stdout, io.TextIOWrapper):
+    sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
 
 
 # ---------------------------------------------------------------------------
 # Advanced Real Handwriting Augmentation Pipeline
 # ---------------------------------------------------------------------------
+
 
 def advanced_augment_real_cell(img_arr, is_train=True):
     """
@@ -42,7 +37,9 @@ def advanced_augment_real_cell(img_arr, is_train=True):
     if not is_train:
         p_lo = np.percentile(img_arr, 2)
         p_hi = np.percentile(img_arr, 98)
-        norm = np.clip((img_arr.astype(np.float32) - p_lo) / (p_hi - p_lo + 1e-5) * 240.0 + 10.0, 0, 255).astype(np.uint8)
+        norm = np.clip((img_arr.astype(np.float32) - p_lo) / (p_hi - p_lo + 1e-5) * 240.0 + 10.0, 0, 255).astype(
+            np.uint8
+        )
         return norm
 
     h, w = img_arr.shape
@@ -74,19 +71,19 @@ def advanced_augment_real_cell(img_arr, is_train=True):
 
     # 3. Cell margin noise / border line injection
     if random.random() < 0.40:
-        edge = random.choice(['top', 'bottom', 'left', 'right'])
+        edge = random.choice(["top", "bottom", "left", "right"])
         line_col = random.randint(55, 175)
         thick = random.choice([1, 2])
-        if edge == 'top':
+        if edge == "top":
             y = random.randint(0, 3)
             cv2.line(aug, (0, y), (w - 1, y), line_col, thick)
-        elif edge == 'bottom':
+        elif edge == "bottom":
             y = random.randint(h - 4, h - 1)
             cv2.line(aug, (0, y), (w - 1, y), line_col, thick)
-        elif edge == 'left':
+        elif edge == "left":
             x = random.randint(0, 3)
             cv2.line(aug, (x, 0), (x, h - 1), line_col, thick)
-        elif edge == 'right':
+        elif edge == "right":
             x = random.randint(w - 4, w - 1)
             cv2.line(aug, (x, 0), (x, h - 1), line_col, thick)
 
@@ -108,7 +105,9 @@ def advanced_augment_real_cell(img_arr, is_train=True):
     # 7. Contrast & brightness stretch
     p_lo = np.percentile(aug, 2)
     p_hi = np.percentile(aug, 98)
-    norm = np.clip((aug.astype(np.float32) - p_lo) / (p_hi - p_lo + 1e-5) * 240.0 + random.uniform(5.0, 15.0), 0, 255).astype(np.uint8)
+    norm = np.clip(
+        (aug.astype(np.float32) - p_lo) / (p_hi - p_lo + 1e-5) * 240.0 + random.uniform(5.0, 15.0), 0, 255
+    ).astype(np.uint8)
     return norm
 
 
@@ -130,9 +129,9 @@ class AdvancedRealDataset(Dataset):
 
 def load_real_uppercase_dataset(metadata_csv="realdataset/metadata.csv", val_ratio=0.15, seed=42):
     base_dir = Path(metadata_csv).parent
-    with open(metadata_csv, "r", encoding="utf-8") as f:
+    with open(metadata_csv, encoding="utf-8") as f:
         lines = [line.strip().split(",") for line in f if line.strip()]
-    header, rows = lines[0], lines[1:]
+    rows = lines[1:]
 
     by_char = {}
     for r in rows:
@@ -164,4 +163,3 @@ def load_real_uppercase_dataset(metadata_csv="realdataset/metadata.csv", val_rat
             val_samples.append((im, ch, cls_idx))
 
     return train_samples, val_samples
-

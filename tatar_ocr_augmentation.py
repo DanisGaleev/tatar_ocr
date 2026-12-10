@@ -8,15 +8,15 @@ Includes realistic school exam sheet & distant mobile camera physics:
 - Exact BlankOCRScanner.classify_cell alignment: tight ink bounding-box crop, max_dim=48 scaling, p2..p98 -> 10..250 contrast normalization, centered on a 64x64 canvas with 250 background
 """
 
+import math
 import os
 import random
-import math
 from pathlib import Path
-import numpy as np
+
 import cv2
+import numpy as np
 import scipy.ndimage
 from PIL import Image, ImageDraw, ImageFont
-
 
 # Master Alphabet & Classes Definition
 TATAR_UPPERCASE = list("АӘБВГДЕЁЖҖЗИЙКЛМНҢОӨПРСТУҮФХҺЦЧШЩЪЫЬЭЮЯ")
@@ -37,9 +37,18 @@ def get_available_fonts():
     local_fonts = list(fonts_dir.glob("*.ttf")) + list(fonts_dir.glob("*.otf"))
 
     handwritten_print_names = {
-        "BalsamiqSans-Regular", "BalsamiqSans-Bold", "BalsamiqSans-Italic",
-        "PlaypenSans", "Pangolin", "Caveat", "BadScript", "DidactGothic",
-        "Nunito-Regular", "Rubik-Regular", "Marmelad-Regular", "Comfortaa"
+        "BalsamiqSans-Regular",
+        "BalsamiqSans-Bold",
+        "BalsamiqSans-Italic",
+        "PlaypenSans",
+        "Pangolin",
+        "Caveat",
+        "BadScript",
+        "DidactGothic",
+        "Nunito-Regular",
+        "Rubik-Regular",
+        "Marmelad-Regular",
+        "Comfortaa",
     }
 
     system_font_candidates = [
@@ -77,6 +86,7 @@ def get_available_fonts():
 
 # Pre-load font objects cache to maximize generation throughput
 _FONT_CACHE = {}
+
 
 def get_font_cached(font_path, size):
     key = (str(font_path), int(size))
@@ -145,10 +155,11 @@ def render_base_char(char, font_path, canvas_size=128, font_scale=0.72):
 # Procedural Handwritten Allograph Generator (Confusion-Pair Anatomy)
 # ---------------------------------------------------------------------------
 
+
 def _quad_bezier(p0, p1, p2, num=24):
     t = np.linspace(0.0, 1.0, num)[:, None]
     p0, p1, p2 = np.array(p0, dtype=np.float32), np.array(p1, dtype=np.float32), np.array(p2, dtype=np.float32)
-    pts = (1 - t) ** 2 * p0 + 2 * (1 - t) * t * p1 + t ** 2 * p2
+    pts = (1 - t) ** 2 * p0 + 2 * (1 - t) * t * p1 + t**2 * p2
     return pts
 
 
@@ -158,24 +169,49 @@ def _cubic_bezier(p0, p1, p2, p3, num=32):
     p1 = np.array(p1, dtype=np.float32)
     p2 = np.array(p2, dtype=np.float32)
     p3 = np.array(p3, dtype=np.float32)
-    pts = (
-        ((1 - t) ** 3) * p0
-        + 3 * ((1 - t) ** 2) * t * p1
-        + 3 * (1 - t) * (t ** 2) * p2
-        + (t ** 3) * p3
-    )
+    pts = ((1 - t) ** 3) * p0 + 3 * ((1 - t) ** 2) * t * p1 + 3 * (1 - t) * (t**2) * p2 + (t**3) * p3
     return pts
 
 
-def _draw_smooth_polyline(canvas, pts, thickness=5, color=0):
+def _draw_smooth_polyline(canvas: np.ndarray, pts: np.ndarray, thickness: float = 5.0, color: int = 0) -> None:
     pts_int = np.round(pts).astype(np.int32).reshape((-1, 1, 2))
-    cv2.polylines(canvas, [pts_int], isClosed=False, color=int(color), thickness=max(1, int(round(thickness))), lineType=cv2.LINE_AA)
+    cv2.polylines(
+        canvas,
+        [pts_int],
+        isClosed=False,
+        color=int(color),
+        thickness=max(1, int(round(thickness))),
+        lineType=cv2.LINE_AA,
+    )
 
 
 HANDWRITTEN_ALLOGRAPH_CHARS = {
-    "П", "Һ", "И", "Л", "Н", "Ң", "М", "Ә", "У", "Ү", "Ч",
-    "В", "Ь", "Ц", "Щ", "Ж", "Җ", "Х", "Е", "Э", "Я", "Р", "Ф",
-    "А", "К", "Ю"
+    "П",
+    "Һ",
+    "И",
+    "Л",
+    "Н",
+    "Ң",
+    "М",
+    "Ә",
+    "У",
+    "Ү",
+    "Ч",
+    "В",
+    "Ь",
+    "Ц",
+    "Щ",
+    "Ж",
+    "Җ",
+    "Х",
+    "Е",
+    "Э",
+    "Я",
+    "Р",
+    "Ф",
+    "А",
+    "К",
+    "Ю",
 }
 
 
@@ -198,10 +234,7 @@ def render_handwritten_allograph(char, canvas_size=128):
     s = float(canvas_size)
     canvas = np.full((canvas_size, canvas_size), 255, dtype=np.uint8)
     dense_chars = {"Ж", "Җ", "Щ", "Ң", "Ә", "В", "М", "Ф", "Я"}
-    if char in dense_chars:
-        thick = random.uniform(2.3, 4.3) * (s / 128.0)
-    else:
-        thick = random.uniform(2.6, 5.0) * (s / 128.0)
+    thick = random.uniform(2.3, 4.3) * (s / 128.0) if char in dense_chars else random.uniform(2.6, 5.0) * (s / 128.0)
 
     cx = s * 0.5 + random.uniform(-3.0, 3.0)
     cy = s * 0.5 + random.uniform(-3.0, 3.0)
@@ -237,7 +270,12 @@ def render_handwritten_allograph(char, canvas_size=128):
             arch2 = _cubic_bezier(p_peak, (x_r + 2, y_t), p_rt_mid, p_rb, 24)
             _draw_smooth_polyline(canvas, np.vstack([arch1, arch2]), thick)
             if random.random() < 0.45:
-                flick = _quad_bezier(p_rb, (p_rb[0] + 3, p_rb[1] + 2), (p_rb[0] + random.uniform(4, 8), p_rb[1] - random.uniform(1, 5)), 10)
+                flick = _quad_bezier(
+                    p_rb,
+                    (p_rb[0] + 3, p_rb[1] + 2),
+                    (p_rb[0] + random.uniform(4, 8), p_rb[1] - random.uniform(1, 5)),
+                    10,
+                )
                 _draw_smooth_polyline(canvas, flick, thick * 0.85)
         else:
             # Two stems + tilted / sagging / overhanging top bar
@@ -250,7 +288,9 @@ def render_handwritten_allograph(char, canvas_size=128):
             over_l = random.uniform(-2, 7)
             over_r = random.uniform(-2, 7)
             sag = random.uniform(-4, 6)
-            top_bar = _quad_bezier((p_lt[0] - over_l, p_lt[1]), (cx, min(p_lt[1], p_rt[1]) + sag), (p_rt[0] + over_r, p_rt[1]), 20)
+            top_bar = _quad_bezier(
+                (p_lt[0] - over_l, p_lt[1]), (cx, min(p_lt[1], p_rt[1]) + sag), (p_rt[0] + over_r, p_rt[1]), 20
+            )
             _draw_smooth_polyline(canvas, top_bar, thick * random.uniform(0.85, 1.05))
 
     elif char == "Һ":
@@ -279,7 +319,9 @@ def render_handwritten_allograph(char, canvas_size=128):
         )
         _draw_smooth_polyline(canvas, arch, thick * 0.95)
         if random.random() < 0.40:
-            flick = _quad_bezier(p_rb, (p_rb[0] + 3, p_rb[1] + 1), (p_rb[0] + random.uniform(4, 7), p_rb[1] - random.uniform(1, 4)), 8)
+            flick = _quad_bezier(
+                p_rb, (p_rb[0] + 3, p_rb[1] + 1), (p_rb[0] + random.uniform(4, 7), p_rb[1] - random.uniform(1, 4)), 8
+            )
             _draw_smooth_polyline(canvas, flick, thick * 0.85)
 
     elif char == "И":
@@ -301,7 +343,12 @@ def render_handwritten_allograph(char, canvas_size=128):
             _draw_smooth_polyline(canvas, np.vstack([bowl1, bowl2]), thick)
             _draw_smooth_polyline(canvas, right_leg, thick)
             if random.random() < 0.45:
-                tick = _quad_bezier(p_rb, (p_rb[0] + 3, p_rb[1] + 2), (p_rb[0] + random.uniform(4, 9), p_rb[1] - random.uniform(1, 5)), 10)
+                tick = _quad_bezier(
+                    p_rb,
+                    (p_rb[0] + 3, p_rb[1] + 2),
+                    (p_rb[0] + random.uniform(4, 9), p_rb[1] - random.uniform(1, 5)),
+                    10,
+                )
                 _draw_smooth_polyline(canvas, tick, thick * 0.85)
         else:
             w_i = s * random.uniform(0.26, 0.40)
@@ -326,16 +373,22 @@ def render_handwritten_allograph(char, canvas_size=128):
         p_apex = (cx + random.uniform(-4, 4), y_t + random.uniform(-3, 3))
         p_lb = (x_l + random.uniform(-3, 3), y_b + random.uniform(-2, 3))
         p_rb = (x_r + random.uniform(-3, 3), y_b + random.uniform(-2, 3))
-        left_leg = _quad_bezier(p_lb, ((p_lb[0] + p_apex[0]) * 0.5 + random.uniform(-4, 3), cy + random.uniform(-3, 5)), p_apex, 22)
-        right_leg = _quad_bezier(p_apex, ((p_rb[0] + p_apex[0]) * 0.5 + random.uniform(-3, 3), cy + random.uniform(-3, 3)), p_rb, 22)
+        left_leg = _quad_bezier(
+            p_lb, ((p_lb[0] + p_apex[0]) * 0.5 + random.uniform(-4, 3), cy + random.uniform(-3, 5)), p_apex, 22
+        )
+        right_leg = _quad_bezier(
+            p_apex, ((p_rb[0] + p_apex[0]) * 0.5 + random.uniform(-3, 3), cy + random.uniform(-3, 3)), p_rb, 22
+        )
         _draw_smooth_polyline(canvas, left_leg, thick)
         _draw_smooth_polyline(canvas, right_leg, thick)
         if random.random() < 0.40:
-            hook = _quad_bezier(p_lb, (p_lb[0] - 4, p_lb[1] + 1), (p_lb[0] - random.uniform(4, 8), p_lb[1] - random.uniform(2, 6)), 8)
+            hook = _quad_bezier(
+                p_lb, (p_lb[0] - 4, p_lb[1] + 1), (p_lb[0] - random.uniform(4, 8), p_lb[1] - random.uniform(2, 6)), 8
+            )
             _draw_smooth_polyline(canvas, hook, thick * 0.85)
 
     elif char in ("Н", "Ң"):
-        is_ng = (char == "Ң")
+        is_ng = char == "Ң"
         w_n = s * random.uniform(0.28, 0.40)
         x_l = cx - w_n * 0.5
         x_r = cx + w_n * 0.5
@@ -365,8 +418,12 @@ def render_handwritten_allograph(char, canvas_size=128):
             y_start = y_t + h_body * random.uniform(0.10, 0.30)
             y_dip = y_t + h_body * random.uniform(0.36, 0.50)
             y_end = y_t + h_body * random.uniform(0.08, 0.26)
-            c1 = _quad_bezier((x_l, y_start), ((x_l + cx) * 0.5, (y_start + y_dip) * 0.5), (cx + random.uniform(-3, 3), y_dip), 14)
-            c2 = _quad_bezier((cx + random.uniform(-3, 3), y_dip), ((cx + x_r) * 0.5, (y_dip + y_end) * 0.5), (x_r, y_end), 14)
+            c1 = _quad_bezier(
+                (x_l, y_start), ((x_l + cx) * 0.5, (y_start + y_dip) * 0.5), (cx + random.uniform(-3, 3), y_dip), 14
+            )
+            c2 = _quad_bezier(
+                (cx + random.uniform(-3, 3), y_dip), ((cx + x_r) * 0.5, (y_dip + y_end) * 0.5), (x_r, y_end), 14
+            )
             _draw_smooth_polyline(canvas, np.vstack([c1, c2]), thick * 0.88)
         else:
             y_c = y_t + h_body * random.uniform(0.42, 0.56)
@@ -530,7 +587,7 @@ def render_handwritten_allograph(char, canvas_size=128):
         _draw_smooth_polyline(canvas, bot_loop, thick * 0.95)
 
     elif char in ("Ц", "Щ"):
-        is_shch = (char == "Щ")
+        is_shch = char == "Щ"
         w_c = s * random.uniform(0.34, 0.46) if is_shch else s * random.uniform(0.28, 0.38)
         x_l = cx - w_c * 0.5
         x_r = cx + w_c * 0.5
@@ -553,7 +610,11 @@ def render_handwritten_allograph(char, canvas_size=128):
             # Middle bar of Щ (sometimes slightly shorter/thinner like 04 Q3[6])
             x_m = cx + random.uniform(-3, 3)
             y_mt = y_t + h * random.uniform(0.02, 0.16)
-            _draw_smooth_polyline(canvas, np.array([(x_m, y_mt), (x_m + random.uniform(-2, 2), y_base)]), thick * random.uniform(0.80, 1.0))
+            _draw_smooth_polyline(
+                canvas,
+                np.array([(x_m, y_mt), (x_m + random.uniform(-2, 2), y_base)]),
+                thick * random.uniform(0.80, 1.0),
+            )
 
         # Prominent right descender loop/hook (matches 04 Q3[6], 01 Q2[2], 01 Q2[4], 05 Q2[5])
         step_w = s * random.uniform(0.05, 0.10)
@@ -565,18 +626,24 @@ def render_handwritten_allograph(char, canvas_size=128):
         _draw_smooth_polyline(canvas, np.vstack([tail1, tail2]), thick * 0.90)
 
     elif char in ("Ж", "Җ"):
-        is_zh_tail = (char == "Җ")
+        is_zh_tail = char == "Җ"
         w_zh = s * random.uniform(0.34, 0.46)
         x_l = cx - w_zh * 0.5
         x_r = cx + w_zh * 0.5
         y_base = (y_t + h * random.uniform(0.74, 0.82)) if is_zh_tail else y_b
 
         # Central vertical stem
-        _draw_smooth_polyline(canvas, np.array([(cx + random.uniform(-2, 2), y_t), (cx + random.uniform(-2, 2), y_base)]), thick)
+        _draw_smooth_polyline(
+            canvas, np.array([(cx + random.uniform(-2, 2), y_t), (cx + random.uniform(-2, 2), y_base)]), thick
+        )
 
         if random.random() < 0.55:
-            d1 = _quad_bezier((x_l, y_t + random.uniform(0, 4)), (cx, (y_t + y_base) * 0.5), (x_r, y_base - random.uniform(0, 4)), 20)
-            d2 = _quad_bezier((x_r, y_t + random.uniform(0, 4)), (cx, (y_t + y_base) * 0.5), (x_l, y_base - random.uniform(0, 4)), 20)
+            d1 = _quad_bezier(
+                (x_l, y_t + random.uniform(0, 4)), (cx, (y_t + y_base) * 0.5), (x_r, y_base - random.uniform(0, 4)), 20
+            )
+            d2 = _quad_bezier(
+                (x_r, y_t + random.uniform(0, 4)), (cx, (y_t + y_base) * 0.5), (x_l, y_base - random.uniform(0, 4)), 20
+            )
             _draw_smooth_polyline(canvas, d1, thick * 0.90)
             _draw_smooth_polyline(canvas, d2, thick * 0.90)
         else:
@@ -610,8 +677,12 @@ def render_handwritten_allograph(char, canvas_size=128):
         _draw_smooth_polyline(canvas, np.array([(x_l + random.uniform(-2, 3), y_t), (x_l, y_b)]), thick)
         _draw_smooth_polyline(canvas, np.array([(x_l, y_t), (x_r, y_t + random.uniform(-3, 3))]), thick * 0.92)
         ym = cy + random.uniform(-5, 5)
-        _draw_smooth_polyline(canvas, np.array([(x_l, ym), (x_r - w_e * 0.12, ym + random.uniform(-3, 3))]), thick * 0.90)
-        _draw_smooth_polyline(canvas, np.array([(x_l, y_b), (x_r + random.uniform(-2, 4), y_b + random.uniform(-3, 3))]), thick * 0.92)
+        _draw_smooth_polyline(
+            canvas, np.array([(x_l, ym), (x_r - w_e * 0.12, ym + random.uniform(-3, 3))]), thick * 0.90
+        )
+        _draw_smooth_polyline(
+            canvas, np.array([(x_l, y_b), (x_r + random.uniform(-2, 4), y_b + random.uniform(-3, 3))]), thick * 0.92
+        )
 
     elif char == "Э":
         w_e = s * random.uniform(0.30, 0.42)
@@ -619,7 +690,9 @@ def render_handwritten_allograph(char, canvas_size=128):
         x_r = cx + w_e * 0.5
         arc = _cubic_bezier((x_l, y_t + 6), (x_r + 6, y_t - 4), (x_r + 6, y_b + 4), (x_l, y_b - 6), 28)
         _draw_smooth_polyline(canvas, arc, thick)
-        _draw_smooth_polyline(canvas, np.array([(cx - w_e * 0.25, cy), (x_r - 2, cy + random.uniform(-3, 3))]), thick * 0.92)
+        _draw_smooth_polyline(
+            canvas, np.array([(cx - w_e * 0.25, cy), (x_r - 2, cy + random.uniform(-3, 3))]), thick * 0.92
+        )
 
     elif char == "Я":
         # Matches 12 Q4[4], 01 Q2[6], 04 Q2[5]
@@ -630,7 +703,9 @@ def render_handwritten_allograph(char, canvas_size=128):
         y_loop = y_t + h * random.uniform(0.42, 0.55)
         loop = _cubic_bezier((x_r, y_t + 2), (x_l - 6, y_t - 2), (x_l - 6, y_loop + 2), (x_r, y_loop), 22)
         _draw_smooth_polyline(canvas, loop, thick * 0.95)
-        leg = _quad_bezier((x_r - w_ya * 0.25, y_loop - 2), (cx - 4, (y_loop + y_b) * 0.5), (x_l + random.uniform(-3, 4), y_b), 16)
+        leg = _quad_bezier(
+            (x_r - w_ya * 0.25, y_loop - 2), (cx - 4, (y_loop + y_b) * 0.5), (x_l + random.uniform(-3, 4), y_b), 16
+        )
         _draw_smooth_polyline(canvas, leg, thick * 0.95)
 
     elif char == "Р":
@@ -638,7 +713,9 @@ def render_handwritten_allograph(char, canvas_size=128):
         x_l = cx - w_r * 0.45
         _draw_smooth_polyline(canvas, np.array([(x_l, y_t), (x_l + random.uniform(-3, 3), y_b)]), thick)
         y_loop = y_t + h * random.uniform(0.45, 0.58)
-        loop = _cubic_bezier((x_l, y_t + 2), (x_l + w_r * 1.25, y_t - 2), (x_l + w_r * 1.25, y_loop + 2), (x_l, y_loop), 24)
+        loop = _cubic_bezier(
+            (x_l, y_t + 2), (x_l + w_r * 1.25, y_t - 2), (x_l + w_r * 1.25, y_loop + 2), (x_l, y_loop), 24
+        )
         _draw_smooth_polyline(canvas, loop, thick * 0.95)
 
     elif char == "Ф":
@@ -646,7 +723,17 @@ def render_handwritten_allograph(char, canvas_size=128):
         _draw_smooth_polyline(canvas, np.array([(cx, y_t - 4), (cx + random.uniform(-3, 3), y_b + 6)]), thick)
         y_ob = y_t + h * random.uniform(0.55, 0.72)
         axes = (int(round(w_f * 0.5)), int(round((y_ob - y_t) * 0.5)))
-        cv2.ellipse(canvas, (int(round(cx)), int(round((y_t + y_ob) * 0.5))), axes, 0, 0, 360, 0, max(1, int(round(thick * 0.92))), lineType=cv2.LINE_AA)
+        cv2.ellipse(
+            canvas,
+            (int(round(cx)), int(round((y_t + y_ob) * 0.5))),
+            axes,
+            0,
+            0,
+            360,
+            0,
+            max(1, int(round(thick * 0.92))),
+            lineType=cv2.LINE_AA,
+        )
 
     elif char == "А":
         # Pointed tent '/\' WITH distinct horizontal/slanted crossbar (contrasts with crossbar-free 'Л')
@@ -660,7 +747,9 @@ def render_handwritten_allograph(char, canvas_size=128):
         yc = y_t + h * random.uniform(0.50, 0.68)
         xl_c = x_l + w_a * 0.15
         xr_c = x_r - w_a * 0.15
-        _draw_smooth_polyline(canvas, np.array([(xl_c, yc + random.uniform(-3, 3)), (xr_c, yc + random.uniform(-3, 3))]), thick * 0.92)
+        _draw_smooth_polyline(
+            canvas, np.array([(xl_c, yc + random.uniform(-3, 3)), (xr_c, yc + random.uniform(-3, 3))]), thick * 0.92
+        )
 
     elif char == "К":
         # Left vertical stem + upper-right and lower-right arms meeting near mid-stem (contrasts with 'И' and 'Ү')
@@ -669,21 +758,37 @@ def render_handwritten_allograph(char, canvas_size=128):
         x_r = cx + w_k * 0.5
         _draw_smooth_polyline(canvas, np.array([(x_l, y_t), (x_l + random.uniform(-2, 2), y_b)]), thick)
         ym = y_t + h * random.uniform(0.44, 0.56)
-        _draw_smooth_polyline(canvas, np.array([(x_r, y_t + random.uniform(0, 5)), (x_l + random.uniform(1, 5), ym), (x_r + random.uniform(-2, 4), y_b)]), thick * 0.94)
+        _draw_smooth_polyline(
+            canvas,
+            np.array(
+                [
+                    (x_r, y_t + random.uniform(0, 5)),
+                    (x_l + random.uniform(1, 5), ym),
+                    (x_r + random.uniform(-2, 4), y_b),
+                ]
+            ),
+            thick * 0.94,
+        )
 
     elif char == "Ю":
         # Left vertical stem + crossbar + right oval loop (contrasts with 'О')
         w_yu = s * random.uniform(0.38, 0.50)
         x_l = cx - w_yu * 0.5
         x_r = cx + w_yu * 0.5
-        _draw_smooth_polyline(canvas, np.array([(x_l, y_t + random.uniform(0, 5)), (x_l + random.uniform(-2, 2), y_b - random.uniform(0, 5))]), thick)
+        _draw_smooth_polyline(
+            canvas,
+            np.array([(x_l, y_t + random.uniform(0, 5)), (x_l + random.uniform(-2, 2), y_b - random.uniform(0, 5))]),
+            thick,
+        )
         x_oval_l = x_l + w_yu * random.uniform(0.28, 0.38)
         ym = cy + random.uniform(-4, 4)
         _draw_smooth_polyline(canvas, np.array([(x_l, ym), (x_oval_l + 2, ym)]), thick * 0.90)
         oval_cx = int(round((x_oval_l + x_r) * 0.5))
         oval_cy = int(round(cy))
         axes = (max(4, int(round((x_r - x_oval_l) * 0.5))), max(6, int(round(h * 0.46))))
-        cv2.ellipse(canvas, (oval_cx, oval_cy), axes, 0, 0, 360, 0, max(1, int(round(thick * 0.94))), lineType=cv2.LINE_AA)
+        cv2.ellipse(
+            canvas, (oval_cx, oval_cy), axes, 0, 0, 360, 0, max(1, int(round(thick * 0.94))), lineType=cv2.LINE_AA
+        )
 
     return canvas
 
@@ -691,6 +796,7 @@ def render_handwritten_allograph(char, canvas_size=128):
 # ---------------------------------------------------------------------------
 # Augmentation Filters & Pen/Pencil Physics
 # ---------------------------------------------------------------------------
+
 
 def apply_elastic_wobble(arr, alpha=18.0, sigma=6.0):
     """Simulates hand muscle tremor and uneven wobbly stroke curves."""
@@ -734,16 +840,11 @@ def apply_variable_thickness_and_starvation(arr, pressure_variation=1.6, starvat
     downstroke_bias = np.abs(gx) / grad_mag
 
     # Global pen nib offset: ~70% fine-to-medium ballpoint (-1.5px to +0.3px), ~30% thicker gel/marker (+0.3px to +1.2px)
-    if random.random() < 0.70:
-        nib_offset = random.uniform(-1.45, 0.25)
-    else:
-        nib_offset = random.uniform(0.25, 1.15)
+    nib_offset = random.uniform(-1.45, 0.25) if random.random() < 0.70 else random.uniform(0.25, 1.15)
 
     smooth_noise = scipy.ndimage.gaussian_filter(np.random.randn(*shape), sigma=7.0)
     pressure_delta = (
-        nib_offset
-        + (downstroke_bias - 0.48) * (pressure_variation * 0.95)
-        + smooth_noise * (pressure_variation * 0.38)
+        nib_offset + (downstroke_bias - 0.48) * (pressure_variation * 0.95) + smooth_noise * (pressure_variation * 0.38)
     )
 
     # Ink pooling at stroke intersections / corners (high local stroke density)
@@ -774,8 +875,8 @@ def apply_variable_thickness_and_starvation(arr, pressure_variation=1.6, starvat
         center_x = random.randint(int(shape[1] * 0.2), int(shape[1] * 0.8))
         center_y = random.randint(int(shape[0] * 0.2), int(shape[0] * 0.8))
         radius = random.randint(int(shape[0] * 0.12), int(shape[0] * 0.30))
-        y_grid, x_grid = np.ogrid[:shape[0], :shape[1]]
-        dist_from_center = np.sqrt((x_grid - center_x)**2 + (y_grid - center_y)**2)
+        y_grid, x_grid = np.ogrid[: shape[0], : shape[1]]
+        dist_from_center = np.sqrt((x_grid - center_x) ** 2 + (y_grid - center_y) ** 2)
         starve_mask = np.clip(1.0 - dist_from_center / (radius + 1e-5), 0.0, 1.0)
         starve_mask = scipy.ndimage.gaussian_filter(starve_mask, sigma=2.5)
 
@@ -814,7 +915,7 @@ def apply_overwriting_correction(arr, char, font_path, canvas_size=128, prob=0.2
 
         shift_x = random.randint(-4, 4)
         shift_y = random.randint(-4, 4)
-        M = np.float32([[1, 0, shift_x], [0, 1, shift_y]])
+        M = np.array([[1, 0, shift_x], [0, 1, shift_y]], dtype=np.float32)
         err_img = cv2.warpAffine(err_img, M, (canvas_size, canvas_size), borderValue=255)
 
         under_alpha = (255.0 - err_img.astype(np.float32)) / 255.0 * random.uniform(0.25, 0.42)
@@ -840,10 +941,14 @@ def apply_overwriting_correction(arr, char, font_path, canvas_size=128, prob=0.2
         out = np.minimum(arr, second_pass).astype(np.float32)
 
     elif mode == "scratch_line":
-        p1 = (random.randint(int(canvas_size * 0.20), int(canvas_size * 0.40)),
-              random.randint(int(canvas_size * 0.20), int(canvas_size * 0.50)))
-        p2 = (p1[0] + random.randint(int(canvas_size * 0.25), int(canvas_size * 0.45)),
-              p1[1] + random.randint(-int(canvas_size * 0.12), int(canvas_size * 0.15)))
+        p1 = (
+            random.randint(int(canvas_size * 0.20), int(canvas_size * 0.40)),
+            random.randint(int(canvas_size * 0.20), int(canvas_size * 0.50)),
+        )
+        p2 = (
+            p1[0] + random.randint(int(canvas_size * 0.25), int(canvas_size * 0.45)),
+            p1[1] + random.randint(-int(canvas_size * 0.12), int(canvas_size * 0.15)),
+        )
         scratch = np.full_like(arr, 255)
         cv2.line(scratch, p1, p2, color=random.randint(70, 130), thickness=random.choice([1, 2]))
         scratch = scipy.ndimage.gaussian_filter(scratch.astype(np.float32), sigma=0.6)
@@ -882,11 +987,18 @@ def apply_flourishes_and_stray_marks(arr, prob=0.35):
 
             pts = []
             for t in np.linspace(0, 1, 10):
-                bx = (1 - t)**2 * start_x + 2 * (1 - t) * t * ctrl_x + t**2 * end_x
-                by = (1 - t)**2 * start_y + 2 * (1 - t) * t * ctrl_y + t**2 * end_y
+                bx = (1 - t) ** 2 * start_x + 2 * (1 - t) * t * ctrl_x + t**2 * end_x
+                by = (1 - t) ** 2 * start_y + 2 * (1 - t) * t * ctrl_y + t**2 * end_y
                 pts.append([int(bx), int(by)])
             pts = np.array(pts, dtype=np.int32).reshape((-1, 1, 2))
-            cv2.polylines(res, [pts], isClosed=False, color=random.randint(30, 100), thickness=random.choice([1, 2]), lineType=cv2.LINE_AA)
+            cv2.polylines(
+                res,
+                [pts],
+                isClosed=False,
+                color=random.randint(30, 100),
+                thickness=random.choice([1, 2]),
+                lineType=cv2.LINE_AA,
+            )
 
         elif mark_type == "stray_loop":
             idx = random.choice([0, len(ink_xs) - 1])
@@ -894,13 +1006,30 @@ def apply_flourishes_and_stray_marks(arr, prob=0.35):
             cy = int(np.clip(ink_ys[idx] + random.randint(-4, 4), 4, h - 5))
             axes = (random.randint(2, 5), random.randint(2, 4))
             angle = random.randint(0, 180)
-            cv2.ellipse(res, (cx, cy), axes, angle, 0, random.randint(200, 340), color=random.randint(50, 120), thickness=1, lineType=cv2.LINE_AA)
+            cv2.ellipse(
+                res,
+                (cx, cy),
+                axes,
+                angle,
+                0,
+                random.randint(200, 340),
+                color=random.randint(50, 120),
+                thickness=1,
+                lineType=cv2.LINE_AA,
+            )
 
         elif mark_type == "ink_blob":
             idx = random.choice([0, len(ink_xs) - 1, random.randint(0, len(ink_xs) - 1)])
             bx = int(ink_xs[idx] + random.randint(-1, 1))
             by = int(ink_ys[idx] + random.randint(-1, 1))
-            cv2.circle(res, (bx, by), random.choice([2, 3, 4]), color=random.randint(10, 55), thickness=-1, lineType=cv2.LINE_AA)
+            cv2.circle(
+                res,
+                (bx, by),
+                random.choice([2, 3, 4]),
+                color=random.randint(10, 55),
+                thickness=-1,
+                lineType=cv2.LINE_AA,
+            )
 
     return res
 
@@ -920,16 +1049,40 @@ def apply_cell_crop_artifacts(arr, prob=0.75):
     for edge in edges:
         if edge == "left":
             lx = random.randint(0, 2)
-            cv2.line(res, (int(np.clip(lx - tilt, 0, w - 1)), 0), (int(np.clip(lx + tilt, 0, w - 1)), h - 1), color=line_color, thickness=line_thickness)
+            cv2.line(
+                res,
+                (int(np.clip(lx - tilt, 0, w - 1)), 0),
+                (int(np.clip(lx + tilt, 0, w - 1)), h - 1),
+                color=line_color,
+                thickness=line_thickness,
+            )
         elif edge == "right":
             rx = random.randint(w - 3, w - 1)
-            cv2.line(res, (int(np.clip(rx - tilt, 0, w - 1)), 0), (int(np.clip(rx + tilt, 0, w - 1)), h - 1), color=line_color, thickness=line_thickness)
+            cv2.line(
+                res,
+                (int(np.clip(rx - tilt, 0, w - 1)), 0),
+                (int(np.clip(rx + tilt, 0, w - 1)), h - 1),
+                color=line_color,
+                thickness=line_thickness,
+            )
         elif edge == "top":
             ty = random.randint(0, 2)
-            cv2.line(res, (0, int(np.clip(ty - tilt, 0, h - 1))), (w - 1, int(np.clip(ty + tilt, 0, h - 1))), color=line_color, thickness=line_thickness)
+            cv2.line(
+                res,
+                (0, int(np.clip(ty - tilt, 0, h - 1))),
+                (w - 1, int(np.clip(ty + tilt, 0, h - 1))),
+                color=line_color,
+                thickness=line_thickness,
+            )
         elif edge == "bottom":
             by = random.randint(h - 3, h - 1)
-            cv2.line(res, (0, int(np.clip(by - tilt, 0, h - 1))), (w - 1, int(np.clip(by + tilt, 0, h - 1))), color=line_color, thickness=line_thickness)
+            cv2.line(
+                res,
+                (0, int(np.clip(by - tilt, 0, h - 1))),
+                (w - 1, int(np.clip(by + tilt, 0, h - 1))),
+                color=line_color,
+                thickness=line_thickness,
+            )
 
     return res
 
@@ -1064,10 +1217,7 @@ def simulate_camera_and_scanner_crop(
     # 2. Distant Camera Sensor Resolution Bottleneck + INTER_LANCZOS4 Rectification
     if enable_camera_blur:
         # In a 768x1024 full-page photo, each cell is ~20-34px across (or 15-22px when blurry/distant like blank_03)
-        if random.random() < 0.25:
-            sensor_px = random.randint(16, 23)  # heavy low-res camera blur (blank_03 style)
-        else:
-            sensor_px = random.randint(23, 38)  # normal distant phone photo (blank_01..blank_12 style)
+        sensor_px = random.randint(16, 23) if random.random() < 0.25 else random.randint(23, 38)
 
         low_res = cv2.resize(cell_shaded, (sensor_px, sensor_px), interpolation=cv2.INTER_AREA)
 
@@ -1084,7 +1234,9 @@ def simulate_camera_and_scanner_crop(
         # Rectification upscale via INTER_LANCZOS4 (matching BlankOCRScanner.rectify_sheet)
         rectified_cell = cv2.warpPerspective(
             low_res,
-            np.array([[cell_dim / float(sensor_px), 0, 0], [0, cell_dim / float(sensor_px), 0], [0, 0, 1]], dtype=np.float32),
+            np.array(
+                [[cell_dim / float(sensor_px), 0, 0], [0, cell_dim / float(sensor_px), 0], [0, 0, 1]], dtype=np.float32
+            ),
             (cell_dim, cell_dim),
             flags=cv2.INTER_LANCZOS4,
             borderMode=cv2.BORDER_REPLICATE,
@@ -1099,7 +1251,7 @@ def simulate_camera_and_scanner_crop(
     bx2 = min(cell_dim - 1, x2 + pad)
     by2 = min(cell_dim - 1, y2 + pad)
 
-    glyph_crop = rectified_cell[by1:by2 + 1, bx1:bx2 + 1].copy()
+    glyph_crop = rectified_cell[by1 : by2 + 1, bx1 : bx2 + 1].copy()
     gh, gw = glyph_crop.shape[:2]
 
     # Occasionally (~16%) inject a faint residual border shadow on one edge of the tight crop
@@ -1135,7 +1287,9 @@ def simulate_camera_and_scanner_crop(
     else:
         p_lo = np.percentile(resized_glyph, 2)
         p_hi = np.percentile(resized_glyph, 98)
-        norm_glyph = np.clip((resized_glyph.astype(np.float32) - p_lo) / (p_hi - p_lo + 1e-5) * 240.0 + 10.0, 0, 255).astype(np.uint8)
+        norm_glyph = np.clip(
+            (resized_glyph.astype(np.float32) - p_lo) / (p_hi - p_lo + 1e-5) * 240.0 + 10.0, 0, 255
+        ).astype(np.uint8)
 
     # 6. Center on 64x64 canvas with background value 250 (matching classify_cell inp_64)
     inp_64 = np.full((canvas_size, canvas_size), 250, dtype=np.uint8)
@@ -1143,7 +1297,7 @@ def simulate_camera_and_scanner_crop(
     off_y = (canvas_size - new_h) // 2 + random.choice([-1, 0, 0, 0, 1])
     off_x = max(0, min(canvas_size - new_w, off_x))
     off_y = max(0, min(canvas_size - new_h, off_y))
-    inp_64[off_y:off_y + new_h, off_x:off_x + new_w] = norm_glyph
+    inp_64[off_y : off_y + new_h, off_x : off_x + new_w] = norm_glyph
 
     return inp_64
 
@@ -1158,7 +1312,7 @@ def normalize_real_cell_like_scanner(cell_gray, canvas_size=64):
     ch, cw = cell_gray.shape[:2]
     my = max(4, int(round(ch * 0.08)))
     mx = max(4, int(round(cw * 0.08)))
-    inner = cell_gray[my:ch - my, mx:cw - mx] if (ch - 2 * my >= 12 and cw - 2 * mx >= 12) else cell_gray
+    inner = cell_gray[my : ch - my, mx : cw - mx] if (ch - 2 * my >= 12 and cw - 2 * mx >= 12) else cell_gray
     ih, iw = inner.shape[:2]
 
     bg_val = float(np.median(inner))
@@ -1205,7 +1359,7 @@ def normalize_real_cell_like_scanner(cell_gray, canvas_size=64):
         pad = 2
         x1, x2 = max(0, int(np.min(xs)) - pad), min(iw - 1, int(np.max(xs)) + pad)
         y1, y2 = max(0, int(np.min(ys)) - pad), min(ih - 1, int(np.max(ys)) + pad)
-        glyph_crop = inner[y1:y2 + 1, x1:x2 + 1]
+        glyph_crop = inner[y1 : y2 + 1, x1 : x2 + 1]
 
     gh, gw = glyph_crop.shape[:2]
     scale = 48.0 * (canvas_size / 64.0) / float(max(gh, gw) + 1e-5)
@@ -1215,18 +1369,21 @@ def normalize_real_cell_like_scanner(cell_gray, canvas_size=64):
     resized = cv2.resize(glyph_crop, (new_w, new_h), interpolation=interp)
 
     p_lo, p_hi = np.percentile(resized, 2), np.percentile(resized, 98)
-    norm_glyph = np.clip((resized.astype(np.float32) - p_lo) / (p_hi - p_lo + 1e-5) * 240.0 + 10.0, 0, 255).astype(np.uint8)
+    norm_glyph = np.clip((resized.astype(np.float32) - p_lo) / (p_hi - p_lo + 1e-5) * 240.0 + 10.0, 0, 255).astype(
+        np.uint8
+    )
 
     inp_64 = np.full((canvas_size, canvas_size), 250, dtype=np.uint8)
     off_x = (canvas_size - new_w) // 2
     off_y = (canvas_size - new_h) // 2
-    inp_64[off_y:off_y + new_h, off_x:off_x + new_w] = norm_glyph
+    inp_64[off_y : off_y + new_h, off_x : off_x + new_w] = norm_glyph
     return inp_64
 
 
 # ---------------------------------------------------------------------------
 # Master Augmentation Function
 # ---------------------------------------------------------------------------
+
 
 def generate_augmented_cell_image(
     char,
@@ -1251,11 +1408,7 @@ def generate_augmented_cell_image(
     internal_size = max(128, canvas_size * 2)
 
     # 1. Base glyph selection: procedural handwritten allograph, lowercase allograph, or font glyph
-    use_procedural = (
-        enable_handwritten_variants
-        and (char in HANDWRITTEN_ALLOGRAPH_CHARS)
-        and (random.random() < 0.58)
-    )
+    use_procedural = enable_handwritten_variants and (char in HANDWRITTEN_ALLOGRAPH_CHARS) and (random.random() < 0.58)
     use_lower_allograph = (
         not use_procedural
         and enable_handwritten_variants

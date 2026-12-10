@@ -1,7 +1,6 @@
 import base64
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import cv2
 import httpx
@@ -196,9 +195,7 @@ class TestStage2OCRAndPDFContract:
         )
         assert missing_stu.status_code == 404
 
-        ok_pdf = await client.get(
-            f"/api/v1/assignments/{assignment_id}/blank.pdf?variant=1&student_id=stu_e2e"
-        )
+        ok_pdf = await client.get(f"/api/v1/assignments/{assignment_id}/blank.pdf?variant=1&student_id=stu_e2e")
         assert ok_pdf.status_code == 200
         assert ok_pdf.headers["content-type"].startswith("application/pdf")
         assert ok_pdf.content.startswith(b"%PDF")
@@ -337,9 +334,7 @@ class TestStage2ConstructorAndExtractor:
             tasks[0]["prompt_tt"],
             tasks[1]["prompt_tt"],
         ]
-        assert [q["prompt"] for q in variants[1]["questions"]] != [
-            q["prompt"] for q in variants[0]["questions"]
-        ]
+        assert [q["prompt"] for q in variants[1]["questions"]] != [q["prompt"] for q in variants[0]["questions"]]
 
     @pytest.mark.asyncio
     async def test_scan_task_base64_mime_and_data_uri_prefix(self, client: AsyncClient):
@@ -453,6 +448,7 @@ class TestStage2ConstructorAndExtractor:
         )
         res = await svc.extract_from_image(b"img", grade_hint=5)
         assert res.is_supported is True
+        assert res.task is not None
         assert res.task.grade_level == 5
         assert len(res.task.prompt_tt) <= 512
 

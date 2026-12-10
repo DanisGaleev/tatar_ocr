@@ -1,23 +1,27 @@
 """Thin Python facade over the portable C++20 OCR core (tatar_ocr_native)."""
 
+import importlib
 import json
 import os
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Any
 
 import cv2
 import numpy as np
 
+if TYPE_CHECKING:
+    import torch.nn as nn
+
 WORKSPACE_DIR = Path(__file__).resolve().parent
 DEFAULT_SPEC_PATH = WORKSPACE_DIR / "pipeline_spec.json"
 
-_DLL_DIR_HANDLES = []
+_DLL_DIR_HANDLES: list[Any] = []
 _REGISTERED_DLL_DIRS: set[Path] = set()
-_NATIVE_MODULE = None
+_NATIVE_MODULE: Any = None
 
 
-def _resolve_spec_path(spec_path: Optional[str | Path] = None) -> Path:
+def _resolve_spec_path(spec_path: str | Path | None = None) -> Path:
     if spec_path is None:
         return DEFAULT_SPEC_PATH
     path = Path(spec_path)
@@ -28,9 +32,9 @@ def _resolve_spec_path(spec_path: Optional[str | Path] = None) -> Path:
     return path
 
 
-def load_pipeline_spec(spec_path: Optional[str | Path] = None) -> dict:
+def load_pipeline_spec(spec_path: str | Path | None = None) -> dict:
     """Load declarative pipeline constants and blank geometry from JSON."""
-    with open(_resolve_spec_path(spec_path), "r", encoding="utf-8") as f:
+    with open(_resolve_spec_path(spec_path), encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -61,7 +65,7 @@ def _load_native_module():
                 _DLL_DIR_HANDLES.append(os.add_dll_directory(str(dll_dir)))
 
     try:
-        import tatar_ocr_native
+        tatar_ocr_native = importlib.import_module("tatar_ocr_native")
     except ImportError as exc:
         raise ImportError(
             "tatar_ocr_native is not built. Run: cmake -S native -B native/build && cmake --build native/build --config Release"
@@ -81,9 +85,7 @@ DEFAULT_MODEL_PATH = _MODEL_SPEC["default_onnx"]
 FALLBACK_ONNX_MODEL = Path(_MODEL_SPEC["fallback_onnx"])
 FALLBACK_PTH_MODEL = Path(_MODEL_SPEC["fallback_pth"])
 TATAR_UPPERCASE = tuple(_MODEL_SPEC["alphabet"])
-RUSSIAN_UPPERCASE = tuple(
-    _MODEL_SPEC.get("alphabets", {}).get("ru", "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ")
-)
+RUSSIAN_UPPERCASE = tuple(_MODEL_SPEC.get("alphabets", {}).get("ru", "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"))
 TATAR_SPECIFIC_LETTERS = frozenset(TATAR_UPPERCASE) - frozenset(RUSSIAN_UPPERCASE)
 
 
@@ -117,13 +119,11 @@ def apply_language_logit_mask(logits: np.ndarray, alphabet, allowed_chars) -> np
     probs = exp_l / np.sum(exp_l, axis=1, keepdims=True)
     return probs[0] if single else probs
 
+
 CANVAS_W = int(_CANVAS_SPEC["width"])
 CANVAS_H = int(_CANVAS_SPEC["height"])
 DST_CORNERS = np.array(_CANVAS_SPEC["dst_corners"], dtype=np.float32)
-CANONICAL_ANCHORS = {
-    int(k): np.array(v, dtype=np.float32)
-    for k, v in _ARUCO_SPEC["canonical_anchors"].items()
-}
+CANONICAL_ANCHORS = {int(k): np.array(v, dtype=np.float32) for k, v in _ARUCO_SPEC["canonical_anchors"].items()}
 
 
 def _apply_diacritic_guard(
@@ -157,9 +157,9 @@ class BlankOCRScanner:
 
     def __init__(
         self,
-        model_path: Optional[str | Path] = None,
+        model_path: str | Path | None = None,
         device: str = "cpu",
-        spec_path: Optional[str | Path] = None,
+        spec_path: str | Path | None = None,
         backend: str = "auto",
         language: str = "tt",
     ):
@@ -181,8 +181,8 @@ class BlankOCRScanner:
         self.requested_backend = backend
         self.model_path = str(model_path if model_path is not None else self._model_spec["default_onnx"])
         self.is_onnx = self.model_path.lower().endswith(".onnx")
-        self.session = None
-        self.model = None
+        self.session: Any = None
+        self.model: nn.Module | None = None
 
         weights = self._resolve_weights_path(self.model_path, self.is_onnx)
         default_onnx = self._resolve_weights_path(self._model_spec["default_onnx"], True)
@@ -209,30 +209,32 @@ class BlankOCRScanner:
 
     def _load_torch_model(self, weights: Path) -> None:
         import torch
+
         from tatar_ocr_dataset import TatarOCRNet
 
         num_classes = len(self.alphabet)
         v3_markers = tuple(self._model_spec["v3_ckpt_markers"])
         if weights.exists():
             state_dict = torch.load(weights, map_location=self.device, weights_only=True)
-            if any(marker in k for k in state_dict.keys() for marker in v3_markers):
+            if any(marker in k for k in state_dict for marker in v3_markers):
                 from v3.architecture import TatarOCRNetV3
 
-                self.model = TatarOCRNetV3(num_classes=num_classes).to(self.device)
+                model: nn.Module = TatarOCRNetV3(num_classes=num_classes).to(self.device)
             else:
-                self.model = TatarOCRNet(num_classes=num_classes).to(self.device)
-            self.model.load_state_dict(state_dict)
-            print(f"BlankOCRScanner: Loaded PyTorch model ({self.model.__class__.__name__}) from {weights}")
+                model = TatarOCRNet(num_classes=num_classes).to(self.device)
+            model.load_state_dict(state_dict)
+            print(f"BlankOCRScanner: Loaded PyTorch model ({model.__class__.__name__}) from {weights}")
         else:
-            self.model = TatarOCRNet(num_classes=num_classes).to(self.device)
+            model = TatarOCRNet(num_classes=num_classes).to(self.device)
             print("BlankOCRScanner: Warning - PyTorch model weights not found!")
-        self.model.eval()
+        model.eval()
+        self.model = model
 
     @property
     def backend(self) -> str:
         return "native" if (self.is_onnx and str(self.device) == "cpu") else "pytorch"
 
-    def detect_markers_padded(self, img_bgr: np.ndarray, pad: Optional[int] = None) -> dict[int, np.ndarray]:
+    def detect_markers_padded(self, img_bgr: np.ndarray, pad: int | None = None) -> dict[int, np.ndarray]:
         pad_px = int(self._aruco_spec["rectify_pad"] if pad is None else pad)
         return self._native.detect_markers_padded(np.ascontiguousarray(img_bgr, dtype=np.uint8), pad_px)
 
@@ -242,7 +244,7 @@ class BlankOCRScanner:
     def extract_cells(self, rectified_bgr: np.ndarray) -> tuple[list[dict], list[dict]]:
         return self._native.extract_cells(np.ascontiguousarray(rectified_bgr, dtype=np.uint8))
 
-    def _resolve_allowed_chars(self, language: Optional[str], char_list=None):
+    def _resolve_allowed_chars(self, language: str | None, char_list=None):
         if char_list is not None:
             return tuple(char_list)
         lang = language or self.default_language
@@ -277,7 +279,7 @@ class BlankOCRScanner:
         top_k: int,
         force_predict: bool,
         debug: bool,
-        language: Optional[str] = None,
+        language: str | None = None,
     ) -> list[dict]:
         """Run C++ CV preprocessing in native core, then score tensors with custom/PyTorch model."""
         active_chars = self.alphabet
@@ -290,7 +292,12 @@ class BlankOCRScanner:
             {"is_empty": True, "char": " ", "confidence": 100.0, "top3": [(" ", 100.0)], "top_items": []}
             if crop.size == 0
             else self._native.classify_cell(
-                np.ascontiguousarray(crop, dtype=np.uint8), margin_trim_pct, k, force_predict, True, language or self.default_language
+                np.ascontiguousarray(crop, dtype=np.uint8),
+                margin_trim_pct,
+                k,
+                force_predict,
+                True,
+                language or self.default_language,
             )
             for crop in crops
         ]
@@ -302,25 +309,31 @@ class BlankOCRScanner:
         )
 
         allowed_indices = np.where(allowed_mask)[0]
-        for idx, probs in zip(pending, probs_batch):
+        for idx, probs in zip(pending, probs_batch, strict=True):
             p = preps[idx]
             sorted_allowed = allowed_indices[np.argsort(probs[allowed_indices])[::-1][:k]]
             top_chars = [active_chars[j] for j in sorted_allowed]
             top_confs = (probs[sorted_allowed] * 100.0).tolist()
             top_chars, top_confs = _apply_diacritic_guard(
-                probs, active_chars, top_chars, top_confs,
-                bool(p.get("has_top_diacritic")), bool(p["is_empty"]), guard_chars, k,
+                probs,
+                active_chars,
+                top_chars,
+                top_confs,
+                bool(p.get("has_top_diacritic")),
+                bool(p["is_empty"]),
+                guard_chars,
+                k,
             )
             p["top_items"] = [
                 {"char": ch, "unicode": f"U+{ord(ch):04X}", "confidence": round(float(cf), 2)}
-                for ch, cf in zip(top_chars[:top_k], top_confs[:top_k])
+                for ch, cf in zip(top_chars[:top_k], top_confs[:top_k], strict=True)
             ]
             if p["is_empty"]:
                 p["char"], p["confidence"], p["top3"] = " ", 100.0, [(" ", 100.0)]
             else:
                 p["char"] = top_chars[0]
                 p["confidence"] = round(float(top_confs[0]), 1)
-                p["top3"] = list(zip(top_chars[:3], [round(c, 1) for c in top_confs[:3]]))
+                p["top3"] = list(zip(top_chars[:3], [round(c, 1) for c in top_confs[:3]], strict=True))
 
         if not debug:
             for p in preps:
@@ -331,13 +344,13 @@ class BlankOCRScanner:
     def classify_cell(
         self,
         cell_bgr: np.ndarray,
-        margin_trim_pct: Optional[float] = None,
+        margin_trim_pct: float | None = None,
         model=None,
         char_list=None,
         top_k: int = 3,
         force_predict: bool = False,
         debug: bool = False,
-        language: Optional[str] = None,
+        language: str | None = None,
     ) -> dict:
         lang = language or self.default_language
         trim = float(self._cell_spec["default_margin_trim_pct"] if margin_trim_pct is None else margin_trim_pct)
@@ -350,7 +363,7 @@ class BlankOCRScanner:
             [cell_bgr], active_model, char_list, trim, top_k, force_predict, debug, language=lang
         )[0]
 
-    def process_blank(self, img_bgr: np.ndarray, annotate: bool = False, language: Optional[str] = None) -> dict:
+    def process_blank(self, img_bgr: np.ndarray, annotate: bool = False, language: str | None = None) -> dict:
         lang = language or self.default_language
         if self.is_onnx and str(self.device) == "cpu":
             result = self._native.process_blank(np.ascontiguousarray(img_bgr, dtype=np.uint8), lang)
@@ -363,7 +376,7 @@ class BlankOCRScanner:
             result["annotated_bgr"] = annotate_blank_result(result["rectified_bgr"], result)
         return result
 
-    def _process_blank_custom(self, img_bgr: np.ndarray, language: Optional[str] = None) -> dict:
+    def _process_blank_custom(self, img_bgr: np.ndarray, language: str | None = None) -> dict:
         lang = language or self.default_language
         rectified, _, method = self.rectify_sheet(img_bgr)
         name_cells, question_rows = self.extract_cells(rectified)
@@ -381,17 +394,21 @@ class BlankOCRScanner:
             crops.append(rectified[y1:y2, x1:x2])
 
         trim = float(self._cell_spec["default_margin_trim_pct"])
-        preds = self._classify_custom_batch(
-            crops, self.model, None, trim, 3, False, False, language=lang
-        )
+        preds = self._classify_custom_batch(crops, self.model, None, trim, 3, False, False, language=lang)
 
         def _summarize(group_cells: list[dict], group_preds: list[dict]):
             chars, out_cells, letters, conf_sum = [], [], 0, 0.0
-            for c, r in zip(group_cells, group_preds):
-                out_cells.append({
-                    "cell_idx": c["cell_idx"], "char": r["char"], "confidence": r["confidence"],
-                    "is_empty": r["is_empty"], "top3": r["top3"], "bbox": c["bbox"],
-                })
+            for c, r in zip(group_cells, group_preds, strict=True):
+                out_cells.append(
+                    {
+                        "cell_idx": c["cell_idx"],
+                        "char": r["char"],
+                        "confidence": r["confidence"],
+                        "is_empty": r["is_empty"],
+                        "top3": r["top3"],
+                        "bbox": c["bbox"],
+                    }
+                )
                 if not r["is_empty"]:
                     chars.append(r["char"])
                     letters += 1
@@ -425,7 +442,7 @@ class BlankOCRScanner:
             "annotated_bgr": None,
         }
 
-    def process_image(self, image_path, annotate: bool = False, language: Optional[str] = None) -> dict:
+    def process_image(self, image_path, annotate: bool = False, language: str | None = None) -> dict:
         img_bgr = cv2.imread(str(image_path))
         if img_bgr is None:
             raise FileNotFoundError(f"Could not load image: {image_path}")
