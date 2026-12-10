@@ -1,20 +1,20 @@
 import base64
+
 import pytest
 import pytest_asyncio
-from httpx import AsyncClient, ASGITransport
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
-from sqlalchemy.pool import StaticPool
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import StaticPool
 
-from app.main import app
-from app.core.database import Base, get_db
 from app.core.config import settings
+from app.core.database import Base, get_db
+from app.main import app
 from app.models.task import TaskBankModel
 from app.services.task_extractor import (
     TaskExtractorService,
-    get_task_extractor_service,
 )
-from app.services.task_extractor.mock_extractor import MockOCRClient, MockLLMTaskClassifier
+from app.services.task_extractor.mock_extractor import MockLLMTaskClassifier, MockOCRClient
 
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 
@@ -30,9 +30,11 @@ TestSessionLocal = async_sessionmaker(
     autoflush=False,
 )
 
+
 async def override_get_db():
     async with TestSessionLocal() as session:
         yield session
+
 
 @pytest_asyncio.fixture(autouse=True)
 async def prepare_database():
@@ -46,6 +48,7 @@ async def prepare_database():
         await conn.run_sync(Base.metadata.drop_all)
     await test_engine.dispose()
     app.dependency_overrides.clear()
+
 
 @pytest_asyncio.fixture
 async def client():
@@ -95,6 +98,7 @@ class TestTaskExtractorUnit:
         class MultiWordLLMClassifier(MockLLMTaskClassifier):
             async def classify_and_extract(self, ocr_text, supported_types, grade_hint=None):
                 from app.services.task_extractor.base import ExtractedTaskResult
+
                 return ExtractedTaskResult(
                     is_supported=True,
                     task_type="custom",
@@ -112,6 +116,7 @@ class TestTaskExtractorUnit:
         )
         res = await service.extract_from_image(b"fake_bytes", mime_type="image/jpeg")
         assert res.is_supported is False
+        assert res.unsupported_reason is not None
         assert "несколько слов" in res.unsupported_reason or "знаки препинания" in res.unsupported_reason
         assert res.task is None
 
@@ -120,6 +125,7 @@ class TestTaskExtractorUnit:
         class PunctuationLLMClassifier(MockLLMTaskClassifier):
             async def classify_and_extract(self, ocr_text, supported_types, grade_hint=None):
                 from app.services.task_extractor.base import ExtractedTaskResult
+
                 return ExtractedTaskResult(
                     is_supported=True,
                     task_type="case_inflection",
@@ -139,6 +145,7 @@ class TestTaskExtractorUnit:
         )
         res = await service.extract_from_image(b"fake_bytes", mime_type="image/jpeg")
         assert res.is_supported is True
+        assert res.task is not None
         assert res.task.expected_answer == "КИТАПКА"
 
     @pytest.mark.asyncio
@@ -146,6 +153,7 @@ class TestTaskExtractorUnit:
         class MultiItemSplitLLMClassifier(MockLLMTaskClassifier):
             async def classify_and_extract(self, ocr_text, supported_types, grade_hint=None):
                 from app.services.task_extractor.base import ExtractedTaskResult, ExtractedTaskSubItem
+
                 return ExtractedTaskResult(
                     is_supported=True,
                     task_type="case_inflection",
@@ -192,6 +200,7 @@ class TestTaskExtractorUnit:
         assert res.tasks[0].expected_answer == "КИТАПКА"
         assert res.tasks[1].expected_answer == "УКУЧЫГА"
         assert res.tasks[2].expected_answer == "ӨСТӘЛГӘ"
+        assert res.task is not None
         assert res.task.expected_answer == "КИТАПКА"
 
     @pytest.mark.asyncio
@@ -221,9 +230,7 @@ class TestTaskExtractorAPI:
     async def test_scan_task_multipart_and_save_to_bank(self, client: AsyncClient):
         # 1. Upload mock image with save_to_bank=True
         fake_image_content = b"fake_jpeg_content"
-        files = {
-            "file": ("exercise_photo.jpg", fake_image_content, "image/jpeg")
-        }
+        files = {"file": ("exercise_photo.jpg", fake_image_content, "image/jpeg")}
         res = await client.post(
             "/api/v1/constructor/scan-task?save_to_bank=true&grade_level=7",
             files=files,
@@ -264,9 +271,7 @@ class TestTaskExtractorAPI:
 
     @pytest.mark.asyncio
     async def test_scan_task_invalid_content_type(self, client: AsyncClient):
-        files = {
-            "file": ("document.txt", b"plain text", "text/plain")
-        }
+        files = {"file": ("document.txt", b"plain text", "text/plain")}
         res = await client.post("/api/v1/constructor/scan-task", files=files)
         assert res.status_code == 400
         assert "Invalid file content type" in res.json()["detail"]
@@ -286,6 +291,7 @@ class TestYandexGPTJSONParsing:
 
     def test_extract_json_with_trailing_commentary_and_extra_data(self):
         from app.services.task_extractor.yandex_gpt import YandexGPTClient
+
         client = YandexGPTClient(api_key="dummy", folder_id="dummy")
 
         # Case 1: Extra commentary after markdown code block
