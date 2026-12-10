@@ -94,3 +94,64 @@ explicit = true
 [tool.uv.sources]
 torchvision = { index = "pytorch-cpu" }
 torch = { index = "pytorch-cpu" }
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.6",
+    "pre-commit>=4.7.0",
+    "pyright>=1.1.414",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+exclude = [
+    ".git",
+    ".venv",
+    ".native_deps",
+    ".worktrees",
+    "native/build",
+    "dataset",
+    "realdataset",
+    "output",
+    "samples",
+    "training_logs",
+    "__marimo__",
+    "__pycache__",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "F",   # Pyflakes
+    "W",   # pycodestyle warnings
+    "I",   # isort (import sorting)
+    "B",   # flake8-bugbear
+    "UP",  # pyupgrade (Python 3.12+ idioms)
+    "SIM", # flake8-simplify
+]
+ignore = [
+    "E501", # handled by formatter; preserves long Tatar lexicon/prompt strings
+]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = [
+    "fastapi.Depends",
+    "fastapi.params.Depends",
+    "fastapi.Query",
+    "fastapi.Header",
+    "fastapi.Path",
+    "fastapi.Body",
+    "fastapi.File",
+    "fastapi.Form",
+    "fastapi.Cookie",
+    "fastapi.Security",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "v3"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "auto"

@@ -24,6 +24,14 @@
   `cmake --build native\build --config Release`
 - **OCR 12-sheet benchmark (note `--model`, not `--onnx`):**
   `.\.venv\Scripts\python.exe v3\evaluate_blanks.py --model models\tatar_ocr_v4_handwritten39_int8.onnx`
+- **Lint & format (Ruff):**
+  `.\.venv\Scripts\ruff.exe check .`
+  `.\.venv\Scripts\ruff.exe format --check .`
+- **Static type check / LSP (Pyright):**
+  `.\.venv\Scripts\pyright.exe` *(LSP server: `.\.venv\Scripts\pyright-langserver.exe --stdio`, configured via `pyrightconfig.json`)*
+- **Pre-commit hooks:**
+  `.\.venv\Scripts\pre-commit.exe install`
+  `.\.venv\Scripts\pre-commit.exe run --all-files`
 
 ## Hard Boundaries
 - **Autopilot (no user memorization):** Drive the ECL/OpenSpec/checks.json workflow proactively from plain user requests ("add feature X", "fix bug Y"). Never expect the user to remember harness commands or file names; guide them with concise checkpoints ("Confirm plan?", "Ready to close/archive?").
@@ -32,6 +40,7 @@
 - **Default-FAIL verification:** every criterion in `checks.json` starts `"status": "FAIL"` and flips to `"PASS"` only with recorded `command` + `evidence`. Never claim tests/builds pass unless run after the final edit.
 - **C++20 / Python / Android parity:** `native/` is compiled by Android NDK (`TATAR_OCR_BUILD_PYTHON=OFF`) in `kara_kuyan_frontend` and via `pybind11` here. Keep `pipeline_spec.json` as SSOT; do not diverge C++ and Python geometry/preprocessing logic.
 - **Contract integrity:** any API change requires checking `api_specification.md` and `openapi_specification.yaml` (OpenSpec delta) without breaking `kara_kuyan_frontend` assumptions silently.
+- **Code quality & LSP integrity:** always run `ruff check .`, `ruff format --check .`, and `pyright` (and use the Pyright LSP for symbol navigation, type checking, and safe refactoring) before finishing any Python change to preserve FastAPI/Pydantic API contracts, cross-module interfaces, and codebase integrity. Pre-commit runs Ruff automatically on commit — never bypass hooks (`--no-verify`) to hide failures.
 - **Update relevant ADR** in `docs/adr/` before altering architectural invariants.
 - **Workspace hygiene:** never leave temporary `tmp_*` / `test_*` / `debug_*` scripts in the repo.
 

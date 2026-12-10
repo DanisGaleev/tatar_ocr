@@ -1,0 +1,78 @@
+{
+  "change_id": "ruff-pyright-code-quality",
+  "default_policy": "FAIL_UNTIL_EVIDENCE",
+  "checks": [
+    {
+      "id": "AC-1",
+      "description": "Ruff, pre-commit, Pyright LSP config files added, AGENTS.md (< 120 lines) updated, tools installed in .venv and hook installed",
+      "status": "PASS",
+      "command": ".\\.venv\\Scripts\\ruff.exe --version; .\\.venv\\Scripts\\pre-commit.exe --version; .\\.venv\\Scripts\\pyright.exe --version; Test-Path .\\.venv\\Scripts\\pyright-langserver.exe; Test-Path .git\\hooks\\pre-commit",
+      "evidence": "ruff 0.17.6, pre-commit 4.7.0, pyright 1.1.414, pyright-langserver.exe=True, AGENTS.md=48 lines (<120), .git/hooks/pre-commit installed",
+      "verified_at": "2026-12-10T19:22:00+03:00"
+    },
+    {
+      "id": "AC-2",
+      "description": "Baseline lint & type report saved in harness/changes/active/ruff-pyright-code-quality/lint-report.md divided into 5 logical tasks",
+      "status": "PASS",
+      "command": ".\\.venv\\Scripts\\ruff.exe check --statistics .; .\\.venv\\Scripts\\ruff.exe format --check .; .\\.venv\\Scripts\\pyright.exe --outputjson",
+      "evidence": "lint-report.md saved (1893+83 lines): 1205 ruff lint findings, 83 files needing reformat, 294 pyright errors + 2 warnings across 101 files, partitioned into 5 tasks",
+      "verified_at": "2026-12-10T19:23:00+03:00"
+    },
+    {
+      "id": "AC-3",
+      "description": "Ruff lint passes across the entire repository with 0 errors",
+      "status": "FAIL",
+      "command": ".\\.venv\\Scripts\\ruff.exe check .",
+      "evidence": "",
+      "verified_at": ""
+    },
+    {
+      "id": "AC-4",
+      "description": "Ruff format check passes across the entire repository with 0 reformats needed",
+      "status": "FAIL",
+      "command": ".\\.venv\\Scripts\\ruff.exe format --check .",
+      "evidence": "",
+      "verified_at": ""
+    },
+    {
+      "id": "AC-5",
+      "description": "Pyright type check passes across the entire repository with 0 errors",
+      "status": "FAIL",
+      "command": ".\\.venv\\Scripts\\pyright.exe",
+      "evidence": "",
+      "verified_at": ""
+    },
+    {
+      "id": "AC-6",
+      "description": "Pre-commit runs all hooks cleanly on all files",
+      "status": "FAIL",
+      "command": ".\\.venv\\Scripts\\pre-commit.exe run --all-files",
+      "evidence": "",
+      "verified_at": ""
+    },
+    {
+      "id": "AC-7",
+      "description": "Independent Fresh-Context Audit verdict recorded and GitHub Pull Request created",
+      "status": "FAIL",
+      "command": "",
+      "evidence": "",
+      "verified_at": ""
+    },
+    {
+      "id": "GATE-BACKEND",
+      "description": "Backend pytest suite passes after final edit (200+ tests, 0 failures)",
+      "status": "FAIL",
+      "command": ".\\.venv\\Scripts\\python.exe -m pytest backend\\tests -q",
+      "evidence": "",
+      "verified_at": ""
+    },
+    {
+      "id": "GATE-SPECS",
+      "description": "Living specs unchanged (no unintended contract drift in openapi_specification.yaml / api_specification.md / pipeline_spec.json) and STATUS.md updated",
+      "status": "FAIL",
+      "command": "",
+      "evidence": "",
+      "verified_at": ""
+    }
+  ]
+}
