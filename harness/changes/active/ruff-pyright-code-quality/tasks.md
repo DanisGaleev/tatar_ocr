@@ -14,8 +14,8 @@ Atomic, ordered slices. Each task names its writer and maps to `checks.json`.
 
 ## Session Handoff
 
-- **Last completed slice:** Baseline tooling setup & `lint-report.md` generation.
-- **Next immediate step:** Commit M1 setup, then launch 5 parallel `architect_analyst` subagents.
+- **Last completed slice:** Phase 2 Architect analysis & cross-module coordination across all 5 tasks (`plan.md` updated).
+- **Next immediate step:** Confirm Phase 2 SQLAlchemy 2.0 `DeclarativeBase` + `Mapped` migration & launch Phase 3 isolated worktree implementers.
 - **Uncommitted / tricky state:** `chore/ruff-pyright-code-quality` branch active; M1 files ready to commit.
 
 ## Completion Definition
