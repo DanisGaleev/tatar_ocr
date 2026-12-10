@@ -1,8 +1,9 @@
 import random
-from typing import Optional, List, Any
+from typing import Any
+
 from app.generators.base import BaseTaskGenerator, TaskDraft
-from app.generators.russian.phonetics import clean_russian_word
 from app.generators.russian.lexicon import RU_ANTONYM_PAIRS, RU_SYNONYM_SETS
+from app.generators.russian.phonetics import clean_russian_word
 
 
 class RuAntonymsGenerator(BaseTaskGenerator):
@@ -28,7 +29,7 @@ class RuAntonymsGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 2,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -92,7 +93,7 @@ class RuSynonymsGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 2,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -120,7 +121,7 @@ class RuSynonymsGenerator(BaseTaskGenerator):
     def create_custom(
         self,
         word: str,
-        options: List[str],
+        options: list[str],
         correct_letter: str,
         grade_level: int = 2,
         **kwargs: Any,
