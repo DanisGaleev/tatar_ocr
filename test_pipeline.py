@@ -2,38 +2,35 @@
 Comprehensive verification test suite for Tatar OCR Dataset & Augmentation Pipeline
 """
 
-import sys
+import io
 import shutil
+import sys
 from pathlib import Path
+
 import numpy as np
-from PIL import Image
 import torch
+from PIL import Image
 from torch.utils.data import DataLoader
 
-sys.stdout.reconfigure(encoding='utf-8')
-
 from tatar_ocr_augmentation import (
-    TATAR_UPPERCASE,
-    TATAR_LOWERCASE,
-    PUNCTUATION_CHARS,
-    DIGIT_CHARS,
     ALL_CHARS,
+    apply_cell_crop_artifacts,
+    apply_flourishes_and_stray_marks,
+    apply_overwriting_correction,
+    apply_paper_and_lighting,
+    apply_variable_thickness_and_starvation,
+    generate_augmented_cell_image,
     get_available_fonts,
     render_base_char,
-    generate_augmented_cell_image,
-    apply_cell_crop_artifacts,
-    apply_overwriting_correction,
-    apply_variable_thickness_and_starvation,
-    apply_flourishes_and_stray_marks,
-    apply_paper_and_lighting,
-    apply_elastic_wobble,
+)
+from tatar_ocr_dataset import (
+    TatarOCRNet,
+    TatarOnlineAugmentedDataset,
+    generate_batch_dataset_to_disk,
 )
 
-from tatar_ocr_dataset import (
-    TatarOnlineAugmentedDataset,
-    TatarOCRNet,
-    generate_batch_dataset_to_disk
-)
+if isinstance(sys.stdout, io.TextIOWrapper):
+    sys.stdout.reconfigure(encoding="utf-8")
 
 
 def run_tests():
@@ -83,7 +80,9 @@ def run_tests():
     press_img = apply_variable_thickness_and_starvation(base_img.copy(), pressure_variation=2.0, starvation_prob=1.0)
     assert press_img.shape == base_img.shape
     num_unique = len(np.unique(press_img))
-    assert num_unique > 20, f"Stroke pressure binarized font into only {num_unique} levels! Expected smooth anti-aliased gradations."
+    assert num_unique > 20, (
+        f"Stroke pressure binarized font into only {num_unique} levels! Expected smooth anti-aliased gradations."
+    )
     print(f"  ✓ Non-uniform stroke pressure & starvation verified (anti-aliased with {num_unique} unique shades).")
 
     # D. Extra flourishes & stray hooks (attached to stroke)
@@ -117,11 +116,7 @@ def run_tests():
     print("\n==================================================")
     print("3. Testing Online PyTorch Dataset & DataLoader")
     print("==================================================")
-    online_dataset = TatarOnlineAugmentedDataset(
-        chars=ALL_CHARS,
-        canvas_size=64,
-        epoch_size=100
-    )
+    online_dataset = TatarOnlineAugmentedDataset(chars=ALL_CHARS, canvas_size=64, epoch_size=100)
     assert len(online_dataset) == 100
     assert len(online_dataset.base_glyph_cache) > 0, "base_glyph_cache was not initialized!"
     sample_tensor, sample_label = online_dataset[0]
@@ -160,7 +155,7 @@ def run_tests():
         include_lower=False,
         include_punct=False,
         include_digits=False,
-        max_workers=2
+        max_workers=2,
     )
     expected = 39 * 4
     assert count == expected, f"Expected {expected} images, got {count}"
@@ -173,10 +168,38 @@ def run_tests():
     print("==================================================")
     # Generate 4x8 montage of varied characters and effects
     test_chars = [
-        "Ә", "Ө", "Ү", "Җ", "Ң", "Һ", "а", "ә",
-        "ө", "ү", "җ", "ң", "һ", "Б", "В", "Г",
-        "Д", "Ж", "К", "Л", "М", "Н", "О", "П",
-        "1", "2", "3", "8", "9", "?", "!", ","
+        "Ә",
+        "Ө",
+        "Ү",
+        "Җ",
+        "Ң",
+        "Һ",
+        "а",
+        "ә",
+        "ө",
+        "ү",
+        "җ",
+        "ң",
+        "һ",
+        "Б",
+        "В",
+        "Г",
+        "Д",
+        "Ж",
+        "К",
+        "Л",
+        "М",
+        "Н",
+        "О",
+        "П",
+        "1",
+        "2",
+        "3",
+        "8",
+        "9",
+        "?",
+        "!",
+        ",",
     ]
     montage = np.full((4 * 64, 8 * 64), 255, dtype=np.uint8)
     font_names = list(all_fonts.keys())
@@ -185,7 +208,7 @@ def run_tests():
     for i, ch in enumerate(test_chars):
         r = i // 8
         c = i % 8
-        fn = np.random.choice(font_names, p=np.array(weights)/sum(weights))
+        fn = np.random.choice(font_names, p=np.array(weights) / sum(weights))
         fp = all_fonts[fn]
         cell_arr = generate_augmented_cell_image(
             char=ch,
@@ -195,9 +218,9 @@ def run_tests():
             enable_flourishes=True,
             enable_cell_borders=True,
             enable_paper_texture=True,
-            enable_camera_blur=True
+            enable_camera_blur=True,
         )
-        montage[r * 64:(r + 1) * 64, c * 64:(c + 1) * 64] = cell_arr
+        montage[r * 64 : (r + 1) * 64, c * 64 : (c + 1) * 64] = cell_arr
 
     montage_path = Path("dataset/visual_verification_montage.png")
     Image.fromarray(montage).save(montage_path)
