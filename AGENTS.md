@@ -28,7 +28,7 @@
   `.\.venv\Scripts\ruff.exe check .`
   `.\.venv\Scripts\ruff.exe format --check .`
 - **Static type check / LSP (Pyright):**
-  `.\.venv\Scripts\pyright.exe` *(LSP server: `.\.venv\Scripts\pyright-langserver.exe --stdio`, configured via `pyrightconfig.json`)*
+  `.\.venv\Scripts\pyright.exe` *(configured via `pyrightconfig.json`; live MCP LSP server `pyright-lsp` via `jons-mcp-pyright`)*
 - **Pre-commit hooks:**
   `.\.venv\Scripts\pre-commit.exe install`
   `.\.venv\Scripts\pre-commit.exe run --all-files`
@@ -43,6 +43,13 @@
 - **Code quality & LSP integrity:** always run `ruff check .`, `ruff format --check .`, and `pyright` (and use the Pyright LSP for symbol navigation, type checking, and safe refactoring) before finishing any Python change to preserve FastAPI/Pydantic API contracts, cross-module interfaces, and codebase integrity. Pre-commit runs Ruff automatically on commit — never bypass hooks (`--no-verify`) to hide failures.
 - **Update relevant ADR** in `docs/adr/` before altering architectural invariants.
 - **Workspace hygiene:** never leave temporary `tmp_*` / `test_*` / `debug_*` scripts in the repo.
+
+## Pyright LSP MCP Protocol (Contract & Transitive-Logic Safety)
+Use the `pyright-lsp` MCP server (`references`, `definition`, `type_definition`, `symbol_info`, `type_info`, `document_symbols`, `diagnostics`, `preview_rename`) **before editing** whenever a change can affect callers or downstream logic:
+- **Altering method, class, or module logic:** trace all direct and transitive callers (`references` -> `definition` / `symbol_info`) to verify hidden invariants and side effects are not broken.
+- **Changing input/output types or signatures:** inspect `type_info`, `type_definition`, and every call site via `references` before editing so FastAPI/Pydantic schemas, `native/` bridges, and tests stay aligned.
+- **Changing domain meaning with identical primitive types** (e.g. same `int`/`float`/`str` signature, but different units, coordinate frame, scale, or semantics): static type checks alone will NOT catch semantic drift — audit every caller returned by `references` and `symbol_info` to update or validate all consumers consistently.
+- **Safe renames & post-edit check:** run `preview_rename` before renaming symbols, and verify modified files with `diagnostics` plus repo-wide `ruff` + `pyright`.
 
 ## Rule Evolution (Error-Driven)
 - Keep this file concise (< 120 lines). Add a rule only when an agent repeats the same mistake twice; prune obsolete rules instead of piling up prose.
