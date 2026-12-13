@@ -1,64 +1,66 @@
 import json
 import random
-from typing import Dict, List, Optional, Any
+from typing import Any
+
+from app.core.config import settings
+from app.generators.antonyms import AntonymsGenerator
 from app.generators.base import BaseTaskGenerator, TaskDraft
 from app.generators.case_inflection import CaseInflectionGenerator
-from app.generators.plural_affixes import PluralAffixesGenerator
-from app.generators.antonyms import AntonymsGenerator
-from app.generators.translation import TranslationGenerator
-from app.generators.morphology import (
-    PossessiveAffixesGenerator,
-    PossessiveCaseGenerator,
-    VerbNegationGenerator,
-    VerbImperativeGenerator,
-    ComparativeDegreeGenerator,
-    OrdinalNumeralsGenerator,
-)
-from app.generators.word_formation import (
-    NounProfessionGenerator,
-    AbstractNounGenerator,
-    ConsonantVoicingGenerator,
-)
 from app.generators.lexicon_tasks import (
-    SynonymsGenerator,
     CompoundWordsGenerator,
     OddOneOutGenerator,
+    SynonymsGenerator,
+)
+from app.generators.morphology import (
+    ComparativeDegreeGenerator,
+    OrdinalNumeralsGenerator,
+    PossessiveAffixesGenerator,
+    PossessiveCaseGenerator,
+    VerbImperativeGenerator,
+    VerbNegationGenerator,
 )
 from app.generators.phonetics_tasks import (
-    VowelHarmonyGapGenerator,
     TatarLettersGapGenerator,
+    VowelHarmonyGapGenerator,
 )
-from app.generators.syntax_tasks import (
-    SentenceMCClozeGenerator,
-    TrueFalseGrammarGenerator,
-    FindErrorSentenceGenerator,
-    WordOrderGenerator,
-)
+from app.generators.plural_affixes import PluralAffixesGenerator
 from app.generators.reading_tasks import (
     TextComprehensionGenerator,
     TextTitleMainIdeaGenerator,
 )
 from app.generators.russian import (
-    RuOrthogramCombinationsGenerator,
-    RuUnstressedVowelGenerator,
-    RuPairedConsonantGenerator,
-    RuUnpronounceableConsonantGenerator,
-    RuSoftHardSignGenerator,
+    RuAntonymsGenerator,
     RuDictionaryWordsGenerator,
+    RuNounCaseGenerator,
     RuNounGenderGenerator,
     RuNounNumberGenerator,
-    RuPartsOfSpeechGenerator,
-    RuNounCaseGenerator,
-    RuAntonymsGenerator,
-    RuSynonymsGenerator,
-    RuPhoneticsGenerator,
     RuOddOneOutGenerator,
+    RuOrthogramCombinationsGenerator,
+    RuPairedConsonantGenerator,
+    RuPartsOfSpeechGenerator,
+    RuPhoneticsGenerator,
+    RuSoftHardSignGenerator,
+    RuSynonymsGenerator,
+    RuUnpronounceableConsonantGenerator,
+    RuUnstressedVowelGenerator,
 )
-from app.core.config import settings
+from app.generators.syntax_tasks import (
+    FindErrorSentenceGenerator,
+    SentenceMCClozeGenerator,
+    TrueFalseGrammarGenerator,
+    WordOrderGenerator,
+)
+from app.generators.translation import TranslationGenerator
+from app.generators.word_formation import (
+    AbstractNounGenerator,
+    ConsonantVoicingGenerator,
+    NounProfessionGenerator,
+)
+
 
 class GeneratorRegistry:
     def __init__(self) -> None:
-        self._generators: Dict[str, BaseTaskGenerator] = {
+        self._generators: dict[str, BaseTaskGenerator] = {
             # --- Tatar Language (tt, Grades 5-9) ---
             # 1. Basic & Existing
             "case_inflection": CaseInflectionGenerator(),
@@ -112,17 +114,15 @@ class GeneratorRegistry:
             "ru_odd_one_out": RuOddOneOutGenerator(),
         }
 
-    def get_generator(self, task_type: str, language: Optional[str] = None) -> BaseTaskGenerator:
+    def get_generator(self, task_type: str, language: str | None = None) -> BaseTaskGenerator:
         if task_type not in self._generators:
             raise ValueError(f"Unknown task type '{task_type}'. Available types: {list(self._generators.keys())}")
         gen = self._generators[task_type]
         if language is not None and gen.language != language:
-            raise ValueError(
-                f"Task type '{task_type}' belongs to language '{gen.language}', not '{language}'."
-            )
+            raise ValueError(f"Task type '{task_type}' belongs to language '{gen.language}', not '{language}'.")
         return gen
 
-    def list_supported_types(self, language: Optional[str] = None) -> List[Dict[str, str]]:
+    def list_supported_types(self, language: str | None = None) -> list[dict[str, str]]:
         return [
             {
                 "task_type": gen.task_type,
@@ -139,8 +139,8 @@ class GeneratorRegistry:
     def generate_single(
         self,
         task_type: str,
-        seed: Optional[int] = None,
-        language: Optional[str] = None,
+        seed: int | None = None,
+        language: str | None = None,
         **kwargs: Any,
     ) -> TaskDraft:
         gen = self.get_generator(task_type, language=language)
@@ -152,12 +152,12 @@ class GeneratorRegistry:
         title: str,
         grade_level: int,
         variants_count: int = 1,
-        seed: Optional[int] = None,
-        task_types: Optional[List[str]] = None,
+        seed: int | None = None,
+        task_types: list[str] | None = None,
         questions_per_variant: int = 8,
         shuffle: bool = True,
         language: str = "tt",
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Assembles a full modular test with offline bundle data for mobile grading.
         Enforces maximum questions limit (A4 physical constraint <= 8) and strict language isolation.
@@ -178,8 +178,8 @@ class GeneratorRegistry:
             raise ValueError(f"No generators registered for language '{language}'.")
 
         base_seed = seed if seed is not None else random.randint(1, 10_000_000)
-        
-        variants_data: List[Dict[str, Any]] = []
+
+        variants_data: list[dict[str, Any]] = []
 
         for v_idx in range(1, variants_count + 1):
             var_seed = base_seed + (v_idx * 1337)
@@ -191,15 +191,14 @@ class GeneratorRegistry:
                 else:
                     offset = ((v_idx - 1) * questions_per_variant) % len(types_to_use)
                     chosen_types = [
-                        types_to_use[(offset + i) % len(types_to_use)]
-                        for i in range(questions_per_variant)
+                        types_to_use[(offset + i) % len(types_to_use)] for i in range(questions_per_variant)
                     ]
             else:
                 chosen_types = [types_to_use[i % len(types_to_use)] for i in range(questions_per_variant)]
                 if shuffle:
                     rng.shuffle(chosen_types)
 
-            questions: List[Dict[str, Any]] = []
+            questions: list[dict[str, Any]] = []
             seen_keys = set()
             for q_idx, q_type in enumerate(chosen_types, start=1):
                 marker_id = 10 + q_idx
@@ -215,18 +214,20 @@ class GeneratorRegistry:
                         break
                     draft = cand
                 assert draft is not None
-                
-                questions.append({
-                    "question_number": q_idx,
-                    "marker_id": marker_id,
-                    "prompt": draft.prompt_tt,
-                    "topic_tag": draft.topic_tag,
-                    "topic_name_tt": draft.topic_name_tt,
-                    "cell_count": draft.cell_count,
-                    "expected_answer": draft.expected_answer,
-                    "expected_cells": draft.expected_cells,
-                })
-                
+
+                questions.append(
+                    {
+                        "question_number": q_idx,
+                        "marker_id": marker_id,
+                        "prompt": draft.prompt_tt,
+                        "topic_tag": draft.topic_tag,
+                        "topic_name_tt": draft.topic_name_tt,
+                        "cell_count": draft.cell_count,
+                        "expected_answer": draft.expected_answer,
+                        "expected_cells": draft.expected_cells,
+                    }
+                )
+
             qr_payload = {
                 "tid": assignment_id,
                 "var": v_idx,
@@ -236,22 +237,24 @@ class GeneratorRegistry:
             }
             if language != "tt":
                 qr_payload["lang"] = language
-            qr_signature = json.dumps(qr_payload, separators=(',', ':'))
+            qr_signature = json.dumps(qr_payload, separators=(",", ":"))
 
-            variants_data.append({
-                "variant_id": v_idx,
-                "qr_signature": qr_signature,
-                "template_geometry": {
-                    "format": "A4",
-                    "corner_aruco_dict": settings.ARUCO_DICT,
-                    "corner_aruco_ids": settings.CORNER_ARUCO_IDS,
-                    "cell_dimensions_mm": {
-                        "width": settings.CELL_WIDTH_MM,
-                        "height": settings.CELL_HEIGHT_MM,
+            variants_data.append(
+                {
+                    "variant_id": v_idx,
+                    "qr_signature": qr_signature,
+                    "template_geometry": {
+                        "format": "A4",
+                        "corner_aruco_dict": settings.ARUCO_DICT,
+                        "corner_aruco_ids": settings.CORNER_ARUCO_IDS,
+                        "cell_dimensions_mm": {
+                            "width": settings.CELL_WIDTH_MM,
+                            "height": settings.CELL_HEIGHT_MM,
+                        },
                     },
-                },
-                "questions": questions,
-            })
+                    "questions": questions,
+                }
+            )
 
         return {
             "assignment_id": assignment_id,
@@ -261,5 +264,6 @@ class GeneratorRegistry:
             "total_variants": variants_count,
             "variants": variants_data,
         }
+
 
 registry = GeneratorRegistry()

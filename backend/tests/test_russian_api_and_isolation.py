@@ -1,15 +1,15 @@
 import base64
+
 import pytest
 import pytest_asyncio
-from httpx import AsyncClient, ASGITransport
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
-from app.main import app
-from app.core.database import Base, get_db
 from app.core.config import settings
+from app.core.database import Base, get_db
+from app.main import app
 from app.models.task import TaskBankModel
-from app.models.test import AssembledTestModel
 
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 
@@ -188,9 +188,8 @@ class TestRussianFourModesAndParallelIsolation:
         assert scan_data["task"]["expected_answer"] == "Е"
 
         # Base64 scan with Russian antonym exercise
-        b64_img = base64.b64encode("Подберите антоним к слову: день".encode("utf-8")).decode("ascii")
         # Prefix with TEXT: so MockOCRClient reads the embedded text
-        b64_text = base64.b64encode(b"TEXT:" + "Подберите антоним к слову: день".encode("utf-8")).decode("ascii")
+        b64_text = base64.b64encode(b"TEXT:" + "Подберите антоним к слову: день".encode()).decode("ascii")
         b64_res = await client.post(
             "/api/v1/constructor/scan-task-base64",
             json={
@@ -208,9 +207,7 @@ class TestRussianFourModesAndParallelIsolation:
         assert b64_data["task"]["expected_answer"] == "НОЧЬ"
 
         # Unsupported essay exercise in Russian
-        essay_files = {
-            "file": ("essay.png", b"TEXT:" + "Напишите сочинение о лете.".encode("utf-8"), "image/png")
-        }
+        essay_files = {"file": ("essay.png", b"TEXT:" + "Напишите сочинение о лете.".encode(), "image/png")}
         essay_res = await client.post("/api/v1/constructor/scan-task?language=ru", files=essay_files)
         assert essay_res.status_code == 200
         assert essay_res.json()["is_supported"] is False

@@ -1,10 +1,11 @@
 import random
-from typing import Optional, List, Dict, Any, Union
+from typing import Any
+
 from app.generators.base import BaseTaskGenerator, TaskDraft
 from app.generators.lexicon import (
+    FIND_ERROR_SETS,
     SENTENCE_CLOZE_SETS,
     TRUE_FALSE_SETS,
-    FIND_ERROR_SETS,
     WORD_ORDER_SETS,
 )
 
@@ -26,7 +27,7 @@ class SentenceMCClozeGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 7,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -54,7 +55,14 @@ class SentenceMCClozeGenerator(BaseTaskGenerator):
             metadata={"sentence": sent, "options": shuffled_opts},
         )
 
-    def create_custom(self, sentence: str, options: List[str], correct_letter: str, grade_level: int = 7, **kwargs: Any) -> TaskDraft:
+    def create_custom(
+        self,
+        sentence: str,
+        options: list[str],
+        correct_letter: str,
+        grade_level: int = 7,
+        **kwargs: Any,
+    ) -> TaskDraft:
         opts_str = "   ".join(f"{_CYR_LETTERS[i]}) {opt}" for i, opt in enumerate(options[:3]))
         return TaskDraft(
             task_type=self.task_type,
@@ -83,7 +91,7 @@ class TrueFalseGrammarGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 6,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -134,7 +142,7 @@ class FindErrorSentenceGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 7,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -163,8 +171,8 @@ class FindErrorSentenceGenerator(BaseTaskGenerator):
 
     def create_custom(
         self,
-        sentences: List[str],
-        error_number: Union[int, str],
+        sentences: list[str],
+        error_number: int | str,
         grade_level: int = 7,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -209,7 +217,7 @@ class WordOrderGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 6,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -231,7 +239,7 @@ class WordOrderGenerator(BaseTaskGenerator):
             metadata={"parts": parts},
         )
 
-    def create_custom(self, parts: List[str], correct_order: str, grade_level: int = 6, **kwargs: Any) -> TaskDraft:
+    def create_custom(self, parts: list[str], correct_order: str, grade_level: int = 6, **kwargs: Any) -> TaskDraft:
         parts_formatted = "   ".join(parts)
         clean_order = correct_order.strip().upper()
         return TaskDraft(

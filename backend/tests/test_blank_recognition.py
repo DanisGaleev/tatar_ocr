@@ -1,7 +1,6 @@
 import base64
 import json
 from pathlib import Path
-from typing import Optional
 
 import pytest
 import pytest_asyncio
@@ -58,7 +57,7 @@ async def override_get_db():
         yield session
 
 
-def _make_word_cells(word: str, total_cells: int = 8, low_conf_idx: Optional[int] = None) -> list[RawScannedCell]:
+def _make_word_cells(word: str, total_cells: int = 8, low_conf_idx: int | None = None) -> list[RawScannedCell]:
     cells: list[RawScannedCell] = []
     for idx in range(1, total_cells + 1):
         if idx <= len(word):
@@ -93,7 +92,7 @@ def _make_word_cells(word: str, total_cells: int = 8, low_conf_idx: Optional[int
 
 
 class FakeBlankScannerBridge:
-    def __init__(self, result: Optional[RawBlankScanResult] = None, error: Optional[Exception] = None):
+    def __init__(self, result: RawBlankScanResult | None = None, error: Exception | None = None):
         self.result = result
         self.error = error
         self.seen_sizes: list[int] = []
@@ -107,11 +106,11 @@ class FakeBlankScannerBridge:
 
 
 def _sample_raw_scan(
-    qr_tid: Optional[str] = "TAT-2026-Q1",
-    qr_var: Optional[int] = 1,
-    qr_stu_id: Optional[str] = None,
+    qr_tid: str | None = "TAT-2026-Q1",
+    qr_var: int | None = 1,
+    qr_stu_id: str | None = None,
     q2_word: str = "ӨСТӘЛДӘН",
-    low_conf_q1_cell: Optional[int] = None,
+    low_conf_q1_cell: int | None = None,
 ) -> RawBlankScanResult:
     q1_cells = _make_word_cells("КИТАПКА", 8, low_conf_idx=low_conf_q1_cell)
     q2_cells = _make_word_cells(q2_word, 8)
@@ -251,14 +250,70 @@ async def prepare_database():
                         {
                             "variant_id": 1,
                             "questions": [
-                                {"question_number": 1, "marker_id": 11, "prompt": "Q1", "topic_tag": "case_dative", "cell_count": 8, "expected_answer": "КИТАПКА"},
-                                {"question_number": 2, "marker_id": 12, "prompt": "Q2", "topic_tag": "case_ablative", "cell_count": 8, "expected_answer": "ӨСТӘЛДӘН"},
-                                {"question_number": 3, "marker_id": 13, "prompt": "Q3", "topic_tag": "plural_affixes", "cell_count": 8, "expected_answer": "БАЛАЛАР"},
-                                {"question_number": 4, "marker_id": 14, "prompt": "Q4", "topic_tag": "lexicon", "cell_count": 8, "expected_answer": "ХӘЕРЛЕ"},
-                                {"question_number": 5, "marker_id": 15, "prompt": "Q5", "topic_tag": "case_genitive", "cell_count": 9, "expected_answer": "УРМАННЫҢ"},
-                                {"question_number": 6, "marker_id": 16, "prompt": "Q6", "topic_tag": "lexicon", "cell_count": 8, "expected_answer": "ДӨРЕС"},
-                                {"question_number": 7, "marker_id": 17, "prompt": "Q7", "topic_tag": "translation", "cell_count": 8, "expected_answer": "РӘХМӘТ"},
-                                {"question_number": 8, "marker_id": 18, "prompt": "Q8", "topic_tag": "case_accusative", "cell_count": 8, "expected_answer": "ДӘФТӘРНЕ"},
+                                {
+                                    "question_number": 1,
+                                    "marker_id": 11,
+                                    "prompt": "Q1",
+                                    "topic_tag": "case_dative",
+                                    "cell_count": 8,
+                                    "expected_answer": "КИТАПКА",
+                                },
+                                {
+                                    "question_number": 2,
+                                    "marker_id": 12,
+                                    "prompt": "Q2",
+                                    "topic_tag": "case_ablative",
+                                    "cell_count": 8,
+                                    "expected_answer": "ӨСТӘЛДӘН",
+                                },
+                                {
+                                    "question_number": 3,
+                                    "marker_id": 13,
+                                    "prompt": "Q3",
+                                    "topic_tag": "plural_affixes",
+                                    "cell_count": 8,
+                                    "expected_answer": "БАЛАЛАР",
+                                },
+                                {
+                                    "question_number": 4,
+                                    "marker_id": 14,
+                                    "prompt": "Q4",
+                                    "topic_tag": "lexicon",
+                                    "cell_count": 8,
+                                    "expected_answer": "ХӘЕРЛЕ",
+                                },
+                                {
+                                    "question_number": 5,
+                                    "marker_id": 15,
+                                    "prompt": "Q5",
+                                    "topic_tag": "case_genitive",
+                                    "cell_count": 9,
+                                    "expected_answer": "УРМАННЫҢ",
+                                },
+                                {
+                                    "question_number": 6,
+                                    "marker_id": 16,
+                                    "prompt": "Q6",
+                                    "topic_tag": "lexicon",
+                                    "cell_count": 8,
+                                    "expected_answer": "ДӨРЕС",
+                                },
+                                {
+                                    "question_number": 7,
+                                    "marker_id": 17,
+                                    "prompt": "Q7",
+                                    "topic_tag": "translation",
+                                    "cell_count": 8,
+                                    "expected_answer": "РӘХМӘТ",
+                                },
+                                {
+                                    "question_number": 8,
+                                    "marker_id": 18,
+                                    "prompt": "Q8",
+                                    "topic_tag": "case_accusative",
+                                    "cell_count": 8,
+                                    "expected_answer": "ДӘФТӘРНЕ",
+                                },
                             ],
                         }
                     ],
@@ -316,7 +371,9 @@ class TestBlankScannerBridgeUnit:
 class TestBlankRecognitionServiceAndAPI:
     @pytest.mark.asyncio
     async def test_recognize_multipart_qr_auto_resolve_and_full_parity(self, client: AsyncClient):
-        fake_bridge = FakeBlankScannerBridge(_sample_raw_scan(qr_tid="TAT-2026-Q1", qr_var=1, qr_stu_id="stu_01", low_conf_q1_cell=5))
+        fake_bridge = FakeBlankScannerBridge(
+            _sample_raw_scan(qr_tid="TAT-2026-Q1", qr_var=1, qr_stu_id="stu_01", low_conf_q1_cell=5)
+        )
         app.dependency_overrides[get_blank_recognition_service] = lambda: BlankRecognitionService(bridge=fake_bridge)
 
         files = {"file": ("blank.jpg", b"fake-jpeg-bytes", "image/jpeg")}

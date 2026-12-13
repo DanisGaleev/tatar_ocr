@@ -1,8 +1,11 @@
-from abc import ABC, abstractmethod
 import random
-from typing import Optional, List, Dict, Any
+from abc import ABC, abstractmethod
+from typing import Any
+
 from pydantic import BaseModel, Field
+
 from app.generators.phonetics import build_expected_cells, validate_ocr_answer
+
 
 class TaskDraft(BaseModel):
     language: str = "tt"
@@ -13,8 +16,8 @@ class TaskDraft(BaseModel):
     expected_answer: str
     cell_count: int = Field(..., ge=1, le=12)
     grade_level: int = Field(default=5, ge=1, le=9)
-    metadata: Dict[str, Any] = Field(default_factory=dict)
-    expected_cells: List[Dict[str, Any]] = Field(default_factory=list)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    expected_cells: list[dict[str, Any]] = Field(default_factory=list)
 
     def model_post_init(self, __context: Any) -> None:
         self.expected_answer = validate_ocr_answer(self.expected_answer, language=self.language)
@@ -24,6 +27,7 @@ class TaskDraft(BaseModel):
             )
         if not self.expected_cells:
             self.expected_cells = build_expected_cells(self.expected_answer, self.cell_count)
+
 
 class BaseTaskGenerator(ABC):
     @property
@@ -55,14 +59,14 @@ class BaseTaskGenerator(ABC):
         pass
 
     @abstractmethod
-    def generate(self, seed: Optional[int] = None, **kwargs: Any) -> TaskDraft:
+    def generate(self, seed: int | None = None, **kwargs: Any) -> TaskDraft:
         """Generate a single deterministic task if seed is given, or pseudo-random if None."""
         pass
 
-    def generate_batch(self, count: int, seed: Optional[int] = None, **kwargs: Any) -> List[TaskDraft]:
+    def generate_batch(self, count: int, seed: int | None = None, **kwargs: Any) -> list[TaskDraft]:
         """Generate a batch of non-duplicate tasks deterministically."""
         rng = random.Random(seed) if seed is not None else random.Random()
-        drafts: List[TaskDraft] = []
+        drafts: list[TaskDraft] = []
         seen: set[tuple[str, str]] = set()
         for _ in range(count * 6):
             if len(drafts) >= count:

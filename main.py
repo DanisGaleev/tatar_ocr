@@ -2,8 +2,8 @@
 Tatar OCR - Main CLI Entrypoint
 """
 
-import sys
 import argparse
+
 
 def main():
     parser = argparse.ArgumentParser(description="Tatar OCR Dataset & Augmentation Engine")
@@ -16,6 +16,7 @@ def main():
 
     if args.generate:
         from tatar_ocr_dataset import generate_batch_dataset_to_disk
+
         generate_batch_dataset_to_disk(
             out_dir=args.out_dir,
             samples_per_class=args.samples,
@@ -23,6 +24,7 @@ def main():
         )
     elif args.test:
         from test_pipeline import run_tests
+
         run_tests()
     else:
         print("Tatar OCR («Кара куян») Pipeline")

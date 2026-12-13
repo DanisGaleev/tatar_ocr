@@ -5,33 +5,28 @@ Supports both:
 2. High-speed Multi-threaded Batch Dataset Generator (Exports 15,000 - 20,000 PNG images with CSV/JSON manifests)
 """
 
-import os
-import sys
-import time
+import argparse
 import json
 import random
-import argparse
-from pathlib import Path
+import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import numpy as np
-import cv2
-from PIL import Image, ImageDraw, ImageFont
 import torch
 import torch.nn as nn
-from torch.utils.data import Dataset, DataLoader
+from PIL import Image
+from torch.utils.data import Dataset
 
 from tatar_ocr_augmentation import (
-    TATAR_UPPERCASE,
-    TATAR_LOWERCASE,
-    PUNCTUATION_CHARS,
-    DIGIT_CHARS,
     ALL_CHARS,
-    CHAR_TO_ID,
-    ID_TO_CHAR,
-    get_available_fonts,
+    DIGIT_CHARS,
+    PUNCTUATION_CHARS,
+    TATAR_LOWERCASE,
+    TATAR_UPPERCASE,
     generate_augmented_cell_image,
-    render_base_char
+    get_available_fonts,
+    render_base_char,
 )
 
 
@@ -127,7 +122,7 @@ class TatarDiskDataset(Dataset):
 
         meta_file = self.root_dir / "metadata.csv"
         if meta_file.exists():
-            with open(meta_file, "r", encoding="utf-8") as f:
+            with open(meta_file, encoding="utf-8") as f:
                 lines = f.read().strip().split("\n")[1:]
                 for line in lines:
                     if line.strip():
@@ -164,7 +159,6 @@ class TatarOCRNet(nn.Module):
             nn.ReLU(inplace=True),
             nn.MaxPool2d(2, 2),
             nn.Dropout2d(0.1),
-
             # Block 2: 32x32 -> 16x16
             nn.Conv2d(32, 64, kernel_size=3, padding=1),
             nn.BatchNorm2d(64),
@@ -174,7 +168,6 @@ class TatarOCRNet(nn.Module):
             nn.ReLU(inplace=True),
             nn.MaxPool2d(2, 2),
             nn.Dropout2d(0.2),
-
             # Block 3: 16x16 -> 8x8 -> 4x4
             nn.Conv2d(64, 128, kernel_size=3, padding=1),
             nn.BatchNorm2d(128),
@@ -288,7 +281,9 @@ def generate_batch_dataset_to_disk(
         f.write("image_path,class_id,unicode_ord\n" + "\n".join(metadata_records) + "\n")
 
     elapsed = time.time() - start_time
-    print(f"Generation Complete! Saved {len(metadata_records)} images to {out_path.resolve().as_posix()} in {elapsed:.2f}s ({len(metadata_records)/elapsed:.1f} img/s)")
+    print(
+        f"Generation Complete! Saved {len(metadata_records)} images to {out_path.resolve().as_posix()} in {elapsed:.2f}s ({len(metadata_records) / elapsed:.1f} img/s)"
+    )
     return len(metadata_records), elapsed
 
 

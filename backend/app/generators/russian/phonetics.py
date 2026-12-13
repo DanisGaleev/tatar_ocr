@@ -1,5 +1,6 @@
 import re
-from typing import Dict, Any, Tuple
+from typing import Any
+
 from app.generators.phonetics import PhoneticsError
 
 RUSSIAN_UPPERCASE_33 = tuple("АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ")
@@ -29,7 +30,7 @@ def clean_russian_word(word: str) -> str:
     return cleaned
 
 
-def mask_orthogram_combination(word: str) -> Tuple[str, str]:
+def mask_orthogram_combination(word: str) -> tuple[str, str]:
     """
     Finds the first primary-school orthogram combination (жи/ши/ча/ща/чу/щу) in a Russian word,
     replaces its vowel with '_', and returns (masked_word, rule_label).
@@ -51,7 +52,7 @@ def mask_orthogram_combination(word: str) -> Tuple[str, str]:
     raise PhoneticsError(f"Word '{word}' does not contain ЖИ/ШИ, ЧА/ЩА, or ЧУ/ЩУ.")
 
 
-def analyze_russian_phonetics(word: str) -> Dict[str, Any]:
+def analyze_russian_phonetics(word: str) -> dict[str, Any]:
     """
     Deterministic Russian primary-school phonetic analysis:
       - letter_count: total letters

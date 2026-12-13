@@ -240,7 +240,9 @@ class TestStage3AuthIsolationManifestOpenAPI:
         )
         assert blank_uuid.status_code == 422
 
-        bad_scale = dict(base_payload, grading_scale={"grade_5_min_pct": 70, "grade_4_min_pct": 70, "grade_3_min_pct": 50})
+        bad_scale = dict(
+            base_payload, grading_scale={"grade_5_min_pct": 70, "grade_4_min_pct": 70, "grade_3_min_pct": 50}
+        )
         res_bad_scale = await client.post(
             "/api/v1/auth/device-handshake",
             headers={"X-Teacher-UUID": "teacher-new-1"},

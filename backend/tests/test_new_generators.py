@@ -1,50 +1,50 @@
 import pytest
-from app.generators.registry import registry
-from app.generators.phonetics import (
-    inflect_possessive,
-    inflect_possessive_case,
-    inflect_verb_negation,
-    inflect_verb_imperative,
-    inflect_comparative,
-    inflect_ordinal_numeral,
-    inflect_profession,
-    inflect_abstract_noun,
-    inflect_consonant_voicing,
-    build_expected_cells,
-)
-from app.generators.morphology import (
-    PossessiveAffixesGenerator,
-    PossessiveCaseGenerator,
-    VerbNegationGenerator,
-    VerbImperativeGenerator,
-    ComparativeDegreeGenerator,
-    OrdinalNumeralsGenerator,
-)
-from app.generators.word_formation import (
-    NounProfessionGenerator,
-    AbstractNounGenerator,
-    ConsonantVoicingGenerator,
-)
+
 from app.generators.lexicon_tasks import (
-    SynonymsGenerator,
     CompoundWordsGenerator,
     OddOneOutGenerator,
+    SynonymsGenerator,
+)
+from app.generators.morphology import (
+    ComparativeDegreeGenerator,
+    OrdinalNumeralsGenerator,
+    PossessiveAffixesGenerator,
+    PossessiveCaseGenerator,
+    VerbImperativeGenerator,
+    VerbNegationGenerator,
+)
+from app.generators.pdf_blank import render_blank_pdf
+from app.generators.phonetics import (
+    inflect_abstract_noun,
+    inflect_comparative,
+    inflect_consonant_voicing,
+    inflect_ordinal_numeral,
+    inflect_possessive,
+    inflect_possessive_case,
+    inflect_profession,
+    inflect_verb_imperative,
+    inflect_verb_negation,
 )
 from app.generators.phonetics_tasks import (
-    VowelHarmonyGapGenerator,
     TatarLettersGapGenerator,
-)
-from app.generators.syntax_tasks import (
-    SentenceMCClozeGenerator,
-    TrueFalseGrammarGenerator,
-    FindErrorSentenceGenerator,
-    WordOrderGenerator,
+    VowelHarmonyGapGenerator,
 )
 from app.generators.reading_tasks import (
     TextComprehensionGenerator,
     TextTitleMainIdeaGenerator,
 )
-from app.generators.pdf_blank import render_blank_pdf
+from app.generators.registry import registry
+from app.generators.syntax_tasks import (
+    FindErrorSentenceGenerator,
+    SentenceMCClozeGenerator,
+    TrueFalseGrammarGenerator,
+    WordOrderGenerator,
+)
+from app.generators.word_formation import (
+    AbstractNounGenerator,
+    ConsonantVoicingGenerator,
+    NounProfessionGenerator,
+)
 
 
 class TestTatarLinguisticInflections:
@@ -179,28 +179,31 @@ class TestTatarLinguisticInflections:
 class TestAllNewGenerators:
     """Verifies that each new generator class produces valid, deterministic, constrained tasks."""
 
-    @pytest.mark.parametrize("gen_cls", [
-        PossessiveAffixesGenerator,
-        PossessiveCaseGenerator,
-        VerbNegationGenerator,
-        VerbImperativeGenerator,
-        ComparativeDegreeGenerator,
-        OrdinalNumeralsGenerator,
-        NounProfessionGenerator,
-        AbstractNounGenerator,
-        ConsonantVoicingGenerator,
-        SynonymsGenerator,
-        CompoundWordsGenerator,
-        OddOneOutGenerator,
-        VowelHarmonyGapGenerator,
-        TatarLettersGapGenerator,
-        SentenceMCClozeGenerator,
-        TrueFalseGrammarGenerator,
-        FindErrorSentenceGenerator,
-        WordOrderGenerator,
-        TextComprehensionGenerator,
-        TextTitleMainIdeaGenerator,
-    ])
+    @pytest.mark.parametrize(
+        "gen_cls",
+        [
+            PossessiveAffixesGenerator,
+            PossessiveCaseGenerator,
+            VerbNegationGenerator,
+            VerbImperativeGenerator,
+            ComparativeDegreeGenerator,
+            OrdinalNumeralsGenerator,
+            NounProfessionGenerator,
+            AbstractNounGenerator,
+            ConsonantVoicingGenerator,
+            SynonymsGenerator,
+            CompoundWordsGenerator,
+            OddOneOutGenerator,
+            VowelHarmonyGapGenerator,
+            TatarLettersGapGenerator,
+            SentenceMCClozeGenerator,
+            TrueFalseGrammarGenerator,
+            FindErrorSentenceGenerator,
+            WordOrderGenerator,
+            TextComprehensionGenerator,
+            TextTitleMainIdeaGenerator,
+        ],
+    )
     def test_generator_determinism_and_cell_bounds(self, gen_cls):
         gen = gen_cls()
         draft_a = gen.generate(seed=42)
@@ -248,12 +251,30 @@ class TestRegistryAndPDFRendering:
     def test_registry_contains_all_24_types(self):
         types = [item["task_type"] for item in registry.list_supported_types()]
         expected_types = [
-            "case_inflection", "plural_affixes", "antonyms", "translation",
-            "possessive_affixes", "possessive_case", "verb_negation", "verb_imperative",
-            "comparative_degree", "ordinal_numerals", "noun_profession", "abstract_noun",
-            "consonant_voicing", "synonyms", "compound_words", "odd_one_out",
-            "vowel_harmony_gap", "tatar_letters_gap", "sentence_mc_cloze", "true_false_grammar",
-            "find_error_sentence", "word_order", "text_comprehension", "text_title_main_idea"
+            "case_inflection",
+            "plural_affixes",
+            "antonyms",
+            "translation",
+            "possessive_affixes",
+            "possessive_case",
+            "verb_negation",
+            "verb_imperative",
+            "comparative_degree",
+            "ordinal_numerals",
+            "noun_profession",
+            "abstract_noun",
+            "consonant_voicing",
+            "synonyms",
+            "compound_words",
+            "odd_one_out",
+            "vowel_harmony_gap",
+            "tatar_letters_gap",
+            "sentence_mc_cloze",
+            "true_false_grammar",
+            "find_error_sentence",
+            "word_order",
+            "text_comprehension",
+            "text_title_main_idea",
         ]
         for exp in expected_types:
             assert exp in types
@@ -290,7 +311,7 @@ class TestRegistryAndPDFRendering:
                 "prompt": "Җөмлә төзегез (хәрефләр тәртибен языгыз): А) мәктәпкә   Б) Мин   В) барам   Г) һәрвакыт",
                 "cell_count": 4,
                 "expected_answer": "БГАВ",
-            }
+            },
         ]
 
         pdf_bytes = render_blank_pdf(

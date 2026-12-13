@@ -1,26 +1,28 @@
 import inspect
-import uuid
 import logging
-from typing import Optional, List, Dict
+import uuid
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.generators.registry import registry
 from app.generators.phonetics import validate_ocr_answer
+from app.generators.registry import registry
 from app.models.task import TaskBankModel
-from app.schemas.task import TaskBankItem, ScanTaskResponse
+from app.schemas.task import ScanTaskResponse, TaskBankItem
 from app.services.task_extractor.base import (
-    BaseOCRClient,
     BaseLLMTaskClassifier,
+    BaseOCRClient,
     ExtractedTaskResult,
+    ExtractedTaskSubItem,
 )
-from app.services.task_extractor.yandex_ocr import YandexOCRClient
+from app.services.task_extractor.mock_extractor import MockLLMTaskClassifier, MockOCRClient
 from app.services.task_extractor.yandex_gpt import YandexGPTClient
-from app.services.task_extractor.mock_extractor import MockOCRClient, MockLLMTaskClassifier
+from app.services.task_extractor.yandex_ocr import YandexOCRClient
 
 logger = logging.getLogger(__name__)
 
 MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
+
 
 class TaskExtractorService:
     def __init__(
@@ -36,9 +38,9 @@ class TaskExtractorService:
         image_bytes: bytes,
         mime_type: str = "image/jpeg",
         language: str = "tt",
-        grade_hint: Optional[int] = None,
+        grade_hint: int | None = None,
         save_to_bank: bool = False,
-        db: Optional[AsyncSession] = None,
+        db: AsyncSession | None = None,
     ) -> ScanTaskResponse:
         # 1. Validation
         if not image_bytes:
@@ -52,9 +54,7 @@ class TaskExtractorService:
         if "language" in ocr_sig.parameters or any(
             p.kind == inspect.Parameter.VAR_KEYWORD for p in ocr_sig.parameters.values()
         ):
-            raw_ocr_text = await self.ocr_client.recognize_text(
-                image_bytes, mime_type=mime_type, language=language
-            )
+            raw_ocr_text = await self.ocr_client.recognize_text(image_bytes, mime_type=mime_type, language=language)
         else:
             raw_ocr_text = await self.ocr_client.recognize_text(image_bytes, mime_type=mime_type)
         if not raw_ocr_text or not raw_ocr_text.strip():
@@ -90,7 +90,6 @@ class TaskExtractorService:
         # 4. Check if LLM marked as unsupported or returned no items
         candidate_items = extracted.items
         if not candidate_items and extracted.expected_answer and extracted.prompt_tt:
-            from app.services.task_extractor.base import ExtractedTaskSubItem
             candidate_items = [
                 ExtractedTaskSubItem(
                     task_type=extracted.task_type or "custom",
@@ -106,7 +105,8 @@ class TaskExtractorService:
         if not extracted.is_supported or not candidate_items:
             return ScanTaskResponse(
                 is_supported=False,
-                unsupported_reason=extracted.unsupported_reason or "Данный тип задания не поддерживается бланковой системой.",
+                unsupported_reason=extracted.unsupported_reason
+                or "Данный тип задания не поддерживается бланковой системой.",
                 language=language,
                 raw_ocr_text=raw_ocr_text,
                 task_type=extracted.task_type,
@@ -115,8 +115,8 @@ class TaskExtractorService:
             )
 
         # 5. Process and validate all sub-tasks
-        valid_tasks: List[TaskBankItem] = []
-        validation_errors: List[str] = []
+        valid_tasks: list[TaskBankItem] = []
+        validation_errors: list[str] = []
         default_grade = 3 if language == "ru" else 7
         default_topic_name = "Задание учителя" if language == "ru" else "Үзләштерү биреме"
 
@@ -128,7 +128,9 @@ class TaskExtractorService:
 
             # Skip or reject if answer contains multiple words or punctuation
             if any(char in raw_ans for char in ",;:!?\"'«»()[]") or " " in raw_ans:
-                validation_errors.append(f"Пункт {idx}: ответ '{raw_ans}' содержит несколько слов или знаки препинания.")
+                validation_errors.append(
+                    f"Пункт {idx}: ответ '{raw_ans}' содержит несколько слов или знаки препинания."
+                )
                 continue
 
             # Strict language-specific OCR Cyrillic validation (no digits/Latin)
@@ -140,7 +142,9 @@ class TaskExtractorService:
 
             # Physical limit: max 12 cells on A4 template
             if len(clean_ans) > 12:
-                validation_errors.append(f"Пункт {idx}: ответ '{clean_ans}' ({len(clean_ans)} букв) превышает 12 ячеек.")
+                validation_errors.append(
+                    f"Пункт {idx}: ответ '{clean_ans}' ({len(clean_ans)} букв) превышает 12 ячеек."
+                )
                 continue
 
             cell_count = item.cell_count or max(8, len(clean_ans))
@@ -195,7 +199,11 @@ class TaskExtractorService:
             logger.warning("Some extracted sub-tasks were skipped: %s", "; ".join(validation_errors))
 
         if not valid_tasks:
-            reasons = "; ".join(validation_errors) if validation_errors else "Не удалось сформировать ни одного подходящего задания."
+            reasons = (
+                "; ".join(validation_errors)
+                if validation_errors
+                else "Не удалось сформировать ни одного подходящего задания."
+            )
             return ScanTaskResponse(
                 is_supported=False,
                 unsupported_reason=f"Ни один пункт упражнения не подошел для бланка А4: {reasons}",
@@ -219,7 +227,7 @@ class TaskExtractorService:
         )
 
 
-def get_task_extractor_service(use_mock: Optional[bool] = None) -> TaskExtractorService:
+def get_task_extractor_service(use_mock: bool | None = None) -> TaskExtractorService:
     """
     Factory creating TaskExtractorService. Raises ValueError if live mode is requested without YANDEX_API_KEY.
     """

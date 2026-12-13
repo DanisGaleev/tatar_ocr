@@ -1,39 +1,39 @@
+import base64
 import inspect
 import json
 import logging
 import random
-import re
 import unicodedata
 import uuid
-from typing import List, Optional, Literal
-import base64
-from fastapi import APIRouter, Depends, HTTPException, Query, status, File, UploadFile
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, or_
+from typing import Literal
 
-from app.core.database import get_db
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.config import settings
+from app.core.database import get_db
+from app.generators.checker import verify_question_cells
+from app.generators.phonetics import PhoneticsError, build_expected_cells, validate_ocr_answer
+from app.generators.registry import registry
 from app.models.task import TaskBankModel
 from app.models.test import AssembledTestModel
 from app.schemas.task import (
-    TaskBankItem,
+    CellStatusItem,
     CreateTaskRequest,
     GenerateTasksRequest,
     GenerateTasksResponse,
+    ScanTaskRequestBase64,
+    ScanTaskResponse,
+    TaskBankItem,
     VerifyAnswerRequest,
     VerifyAnswerResponse,
-    CellStatusItem,
-    ScanTaskResponse,
-    ScanTaskRequestBase64,
 )
 from app.schemas.test import (
     AssembleTestRequest,
-    ReadyTestItem,
     OfflineBundleResponse,
+    ReadyTestItem,
 )
-from app.generators.registry import registry
-from app.generators.phonetics import validate_ocr_answer, build_expected_cells, PhoneticsError
-from app.generators.checker import verify_question_cells
 from app.services.task_extractor import get_task_extractor_service
 from app.services.task_extractor.service import MAX_IMAGE_SIZE_BYTES
 
@@ -42,20 +42,22 @@ logger = logging.getLogger("tatar_ocr.constructor")
 
 router = APIRouter(prefix="/constructor", tags=["Assignment Constructor"])
 
+
 @router.get("/task-types", summary="List supported task generator types")
 async def list_task_types(
-    language: Optional[Literal["tt", "ru"]] = Query(None, description="Optional language filter ('tt' or 'ru')"),
+    language: Literal["tt", "ru"] | None = Query(None, description="Optional language filter ('tt' or 'ru')"),
 ):
     return {"task_types": registry.list_supported_types(language=language)}
 
-@router.get("/tasks", response_model=List[TaskBankItem], summary="Search Task Bank")
+
+@router.get("/tasks", response_model=list[TaskBankItem], summary="Search Task Bank")
 async def search_task_bank(
-    query: Optional[str] = Query(None, description="Search term in prompt or answer"),
-    language: Optional[Literal["tt", "ru"]] = Query(None, description="Filter by language ('tt' or 'ru')"),
-    topic_tag: Optional[str] = Query(None),
-    grade_level: Optional[int] = Query(None, ge=1, le=9),
-    max_cells: Optional[int] = Query(None, ge=1, le=12),
-    scope: Optional[str] = Query("all", pattern="^(all|my_tasks)$"),
+    query: str | None = Query(None, description="Search term in prompt or answer"),
+    language: Literal["tt", "ru"] | None = Query(None, description="Filter by language ('tt' or 'ru')"),
+    topic_tag: str | None = Query(None),
+    grade_level: int | None = Query(None, ge=1, le=9),
+    max_cells: int | None = Query(None, ge=1, le=12),
+    scope: str | None = Query("all", pattern="^(all|my_tasks)$"),
     db: AsyncSession = Depends(get_db),
 ):
     stmt = select(TaskBankModel)
@@ -81,7 +83,10 @@ async def search_task_bank(
     tasks = result.scalars().all()
     return tasks
 
-@router.post("/tasks", response_model=TaskBankItem, status_code=status.HTTP_201_CREATED, summary="Create Custom Single Task")
+
+@router.post(
+    "/tasks", response_model=TaskBankItem, status_code=status.HTTP_201_CREATED, summary="Create Custom Single Task"
+)
 async def create_custom_task(
     payload: CreateTaskRequest,
     db: AsyncSession = Depends(get_db),
@@ -93,13 +98,13 @@ async def create_custom_task(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
-        )
+        ) from exc
     if len(clean_ans) > payload.cell_count:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Expected answer '{clean_ans}' ({len(clean_ans)} chars) exceeds specified cell count ({payload.cell_count}).",
         )
-        
+
     task_obj = TaskBankModel(
         task_id=f"tsk_{uuid.uuid4().hex[:8]}",
         language=payload.language,
@@ -117,7 +122,12 @@ async def create_custom_task(
     await db.refresh(task_obj)
     return task_obj
 
-@router.post("/generate", response_model=GenerateTasksResponse, summary="Generate tasks deterministically using linguistic generator")
+
+@router.post(
+    "/generate",
+    response_model=GenerateTasksResponse,
+    summary="Generate tasks deterministically using linguistic generator",
+)
 async def generate_tasks(
     payload: GenerateTasksRequest,
     db: AsyncSession = Depends(get_db),
@@ -125,7 +135,7 @@ async def generate_tasks(
     try:
         gen = registry.get_generator(payload.task_type, language=payload.language)
     except ValueError as err:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err)) from err
 
     gen_params = inspect.signature(gen.generate).parameters
     if payload.case_code is not None and "case_code" not in gen_params:
@@ -149,9 +159,11 @@ async def generate_tasks(
             case_code=payload.case_code,
         )
     except Exception as err:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"Generation error: {err}")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"Generation error: {err}"
+        ) from err
 
-    tasks_out: List[TaskBankItem] = []
+    tasks_out: list[TaskBankItem] = []
     for draft in drafts:
         task_id = f"tsk_{uuid.uuid4().hex[:8]}"
         task_item = TaskBankItem(
@@ -167,7 +179,7 @@ async def generate_tasks(
             is_public_in_bank=payload.save_to_bank,
         )
         tasks_out.append(task_item)
-        
+
         if payload.save_to_bank:
             db_task = TaskBankModel(
                 task_id=task_id,
@@ -194,7 +206,10 @@ async def generate_tasks(
         tasks=tasks_out,
     )
 
-@router.post("/tests", response_model=OfflineBundleResponse, status_code=status.HTTP_201_CREATED, summary="Assemble Modular Test")
+
+@router.post(
+    "/tests", response_model=OfflineBundleResponse, status_code=status.HTTP_201_CREATED, summary="Assemble Modular Test"
+)
 async def assemble_modular_test(
     payload: AssembleTestRequest,
     db: AsyncSession = Depends(get_db),
@@ -208,12 +223,12 @@ async def assemble_modular_test(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=f"Selected {len(payload.task_items)} questions exceeds maximum A4 physical blank limit ({settings.MAX_QUESTIONS_PER_PAGE}).",
             )
-            
+
         task_ids = [t.task_id for t in payload.task_items]
         stmt = select(TaskBankModel).where(TaskBankModel.task_id.in_(task_ids))
         res = await db.execute(stmt)
         found_tasks = {t.task_id: t for t in res.scalars().all()}
-        
+
         missing_ids = [t_id for t_id in task_ids if t_id not in found_tasks]
         if missing_ids:
             raise HTTPException(
@@ -221,15 +236,13 @@ async def assemble_modular_test(
                 detail=f"Tasks not found in bank: {missing_ids}",
             )
 
-        mismatched_lang_ids = [
-            t_id for t_id in task_ids if (found_tasks[t_id].language or "tt") != payload.language
-        ]
+        mismatched_lang_ids = [t_id for t_id in task_ids if (found_tasks[t_id].language or "tt") != payload.language]
         if mismatched_lang_ids:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=f"Tasks {mismatched_lang_ids} do not match requested test language '{payload.language}'.",
             )
-            
+
         # Build variants from selected tasks sorted by explicit order
         ordered_items = sorted(payload.task_items, key=lambda t: t.order)
         variants_data = []
@@ -247,20 +260,22 @@ async def assemble_modular_test(
                     if shift == 0:
                         shift = 1
                     q_list = q_list[shift:] + q_list[:shift]
-                
+
             questions = []
             for order_idx, ref in enumerate(q_list, start=1):
                 t_obj = found_tasks[ref.task_id]
-                questions.append({
-                    "question_number": order_idx,
-                    "marker_id": 10 + order_idx,
-                    "prompt": t_obj.prompt_tt,
-                    "topic_tag": t_obj.topic_tag,
-                    "topic_name_tt": t_obj.topic_name_tt,
-                    "cell_count": t_obj.cell_count,
-                    "expected_answer": t_obj.expected_answer,
-                    "expected_cells": build_expected_cells(t_obj.expected_answer, t_obj.cell_count),
-                })
+                questions.append(
+                    {
+                        "question_number": order_idx,
+                        "marker_id": 10 + order_idx,
+                        "prompt": t_obj.prompt_tt,
+                        "topic_tag": t_obj.topic_tag,
+                        "topic_name_tt": t_obj.topic_name_tt,
+                        "cell_count": t_obj.cell_count,
+                        "expected_answer": t_obj.expected_answer,
+                        "expected_cells": build_expected_cells(t_obj.expected_answer, t_obj.cell_count),
+                    }
+                )
 
             qr_payload = {
                 "tid": assignment_id,
@@ -271,23 +286,25 @@ async def assemble_modular_test(
             }
             if payload.language != "tt":
                 qr_payload["lang"] = payload.language
-            qr_signature = json.dumps(qr_payload, separators=(',', ':'))
-            
-            variants_data.append({
-                "variant_id": v_idx,
-                "qr_signature": qr_signature,
-                "template_geometry": {
-                    "format": "A4",
-                    "corner_aruco_dict": settings.ARUCO_DICT,
-                    "corner_aruco_ids": settings.CORNER_ARUCO_IDS,
-                    "cell_dimensions_mm": {
-                        "width": settings.CELL_WIDTH_MM,
-                        "height": settings.CELL_HEIGHT_MM,
+            qr_signature = json.dumps(qr_payload, separators=(",", ":"))
+
+            variants_data.append(
+                {
+                    "variant_id": v_idx,
+                    "qr_signature": qr_signature,
+                    "template_geometry": {
+                        "format": "A4",
+                        "corner_aruco_dict": settings.ARUCO_DICT,
+                        "corner_aruco_ids": settings.CORNER_ARUCO_IDS,
+                        "cell_dimensions_mm": {
+                            "width": settings.CELL_WIDTH_MM,
+                            "height": settings.CELL_HEIGHT_MM,
+                        },
                     },
-                },
-                "questions": questions,
-            })
-            
+                    "questions": questions,
+                }
+            )
+
         bundle_data = {
             "assignment_id": assignment_id,
             "title": payload.title,
@@ -325,9 +342,10 @@ async def assemble_modular_test(
 
     return bundle_data
 
-@router.get("/ready-tests", response_model=List[ReadyTestItem], summary="Browse Ready-Made Complete Tests")
+
+@router.get("/ready-tests", response_model=list[ReadyTestItem], summary="Browse Ready-Made Complete Tests")
 async def get_ready_tests(
-    language: Optional[Literal["tt", "ru"]] = Query(None, description="Filter ready tests by language"),
+    language: Literal["tt", "ru"] | None = Query(None, description="Filter ready tests by language"),
     db: AsyncSession = Depends(get_db),
 ):
     stmt = select(AssembledTestModel)
@@ -336,7 +354,7 @@ async def get_ready_tests(
     stmt = stmt.order_by(AssembledTestModel.created_at.desc()).limit(20)
     res = await db.execute(stmt)
     records = res.scalars().all()
-    
+
     result = []
     for rec in records:
         q_count = 0
@@ -360,7 +378,10 @@ async def get_ready_tests(
         )
     return result
 
-@router.post("/verify-answer", response_model=VerifyAnswerResponse, summary="Verify student answer against expected answer")
+
+@router.post(
+    "/verify-answer", response_model=VerifyAnswerResponse, summary="Verify student answer against expected answer"
+)
 async def verify_student_answer(payload: VerifyAnswerRequest):
     st_clean = unicodedata.normalize("NFC", payload.student_answer).strip().upper()
     total_student_slots = max(payload.cell_count, len(st_clean))
@@ -382,7 +403,7 @@ async def verify_student_answer(payload: VerifyAnswerRequest):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
-        )
+        ) from exc
     return VerifyAnswerResponse(
         is_correct=res.is_correct,
         points_earned=res.points_earned,
@@ -399,12 +420,16 @@ async def verify_student_answer(payload: VerifyAnswerRequest):
     )
 
 
-@router.post("/scan-task", response_model=ScanTaskResponse, summary="Scan exercise image via OCR and classify/structure via YandexGPT")
+@router.post(
+    "/scan-task",
+    response_model=ScanTaskResponse,
+    summary="Scan exercise image via OCR and classify/structure via YandexGPT",
+)
 async def scan_task_from_image(
     file: UploadFile = File(..., description="Image file (photo or screenshot) of textbook/workbook exercise"),
     save_to_bank: bool = Query(False, description="Persist directly into task bank if valid"),
     language: Literal["tt", "ru"] = Query("tt", description="Subject language ('tt' or 'ru')"),
-    grade_level: Optional[int] = Query(None, ge=1, le=9, description="Optional grade level hint (1..9)"),
+    grade_level: int | None = Query(None, ge=1, le=9, description="Optional grade level hint (1..9)"),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -435,7 +460,7 @@ async def scan_task_from_image(
     try:
         service = get_task_extractor_service()
     except ValueError as err:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(err))
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(err)) from err
     try:
         result = await service.extract_from_image(
             image_bytes=image_bytes,
@@ -447,15 +472,17 @@ async def scan_task_from_image(
         )
         return result
     except ValueError as err:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err)) from err
     except Exception as err:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error processing image with AI task extractor: {err}",
-        )
+        ) from err
 
 
-@router.post("/scan-task-base64", response_model=ScanTaskResponse, summary="Scan exercise from base64 image via OCR & YandexGPT")
+@router.post(
+    "/scan-task-base64", response_model=ScanTaskResponse, summary="Scan exercise from base64 image via OCR & YandexGPT"
+)
 async def scan_task_from_base64(
     payload: ScanTaskRequestBase64,
     db: AsyncSession = Depends(get_db),
@@ -479,7 +506,7 @@ async def scan_task_from_base64(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Invalid base64 payload: {err}",
-        )
+        ) from err
     if len(image_bytes) > MAX_IMAGE_SIZE_BYTES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -489,7 +516,7 @@ async def scan_task_from_base64(
     try:
         service = get_task_extractor_service()
     except ValueError as err:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(err))
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(err)) from err
     try:
         result = await service.extract_from_image(
             image_bytes=image_bytes,
@@ -501,10 +528,9 @@ async def scan_task_from_base64(
         )
         return result
     except ValueError as err:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err)) from err
     except Exception as err:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error processing image with AI task extractor: {err}",
-        )
-
+        ) from err

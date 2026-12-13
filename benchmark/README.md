@@ -219,10 +219,11 @@ import json
 from pathlib import Path
 from blank_pipeline import BlankOCRScanner
 
+
 def export_python_prediction(image_path: Path, output_dir: Path):
     scanner = BlankOCRScanner()
     raw_res = scanner.process_image(str(image_path))
-    
+
     image_id = image_path.stem
     payload = {
         "image_id": image_id,
@@ -230,12 +231,12 @@ def export_python_prediction(image_path: Path, output_dir: Path):
         "rectification_method": raw_res.get("rectification_method", "unknown"),
         "student_name": {
             "text": raw_res.get("student_name", ""),
-            "cells": raw_res.get("student_name_cells", [])  # cell results
+            "cells": raw_res.get("student_name_cells", []),  # cell results
         },
         "questions": raw_res.get("questions", []),
-        "stats": raw_res.get("stats", {})
+        "stats": raw_res.get("stats", {}),
     }
-    
+
     output_dir.mkdir(parents=True, exist_ok=True)
     out_file = output_dir / f"{image_id}.json"
     with open(out_file, "w", encoding="utf-8") as f:

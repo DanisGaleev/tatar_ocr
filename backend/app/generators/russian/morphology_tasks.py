@@ -1,14 +1,15 @@
 import random
-from typing import Optional, Any
+from typing import Any
+
 from app.generators.base import BaseTaskGenerator, TaskDraft
-from app.generators.russian.phonetics import clean_russian_word
 from app.generators.russian.lexicon import (
+    NOUN_CASE_ITEMS,
     NOUN_GENDER_ITEMS,
     NOUN_NUMBER_ITEMS,
     PARTS_OF_SPEECH_ITEMS,
-    NOUN_CASE_ITEMS,
     RU_CASE_LABELS,
 )
+from app.generators.russian.phonetics import clean_russian_word
 
 
 class RuNounGenderGenerator(BaseTaskGenerator):
@@ -34,7 +35,7 @@ class RuNounGenderGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 3,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -93,7 +94,7 @@ class RuNounNumberGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 2,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -157,7 +158,7 @@ class RuPartsOfSpeechGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 2,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -216,9 +217,9 @@ class RuNounCaseGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 4,
-        case_code: Optional[str] = None,
+        case_code: str | None = None,
         **kwargs: Any,
     ) -> TaskDraft:
         rng = random.Random(seed) if seed is not None else random.Random()

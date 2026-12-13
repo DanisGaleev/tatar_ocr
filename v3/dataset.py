@@ -4,35 +4,32 @@ High-throughput domain-aligned dataset loaders and confusion-aware loss for v3.
 Strictly zero data leakage: benchmark/images/blank_*.jpg are NEVER touched in training.
 """
 
-import os
-import sys
-import copy
 import random
+import sys
 from pathlib import Path
-from typing import Tuple, List, Dict
+
+import cv2
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from PIL import Image
+from torch.utils.data import Dataset
 
 WORKSPACE_DIR = Path(__file__).resolve().parent.parent
 if str(WORKSPACE_DIR) not in sys.path:
     sys.path.insert(0, str(WORKSPACE_DIR))
 
-import cv2
-import numpy as np
-from PIL import Image
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
-from torch.utils.data import Dataset, DataLoader
-
-from tatar_ocr_augmentation import (
+from finetune_advanced_pipeline import advanced_augment_real_cell  # noqa: E402
+from tatar_ocr_augmentation import (  # noqa: E402
     TATAR_UPPERCASE,
-    get_available_fonts,
-    render_base_char,
-    generate_augmented_cell_image,
-    normalize_real_cell_like_scanner,
     apply_elastic_wobble,
+    generate_augmented_cell_image,
+    get_available_fonts,
+    normalize_real_cell_like_scanner,
+    render_base_char,
 )
-from finetune_advanced_pipeline import advanced_augment_real_cell
-from train_tatar_ocr_v2 import CONFUSION_GROUPS, HARD_CHARS
+from train_tatar_ocr_v2 import CONFUSION_GROUPS, HARD_CHARS  # noqa: E402
 
 
 class ConfusionAwareLoss(nn.Module):
@@ -40,6 +37,7 @@ class ConfusionAwareLoss(nn.Module):
     Label-smoothed cross-entropy combined with rival suppression loss
     on known Tatar handwritten confusion pairs.
     """
+
     def __init__(self, chars=TATAR_UPPERCASE, smoothing: float = 0.03, rival_weight: float = 0.45):
         super().__init__()
         self.chars = chars
@@ -113,7 +111,7 @@ def augment_scanner_cell(norm_64: np.ndarray, is_train: bool = True) -> np.ndarr
 
 
 class RealDatasetV3(Dataset):
-    def __init__(self, samples: List[Tuple[np.ndarray, np.ndarray, str, int]], is_train: bool = True):
+    def __init__(self, samples: list[tuple[np.ndarray, np.ndarray, str, int]], is_train: bool = True):
         self.samples = samples
         self.is_train = is_train
 
@@ -220,7 +218,7 @@ class SyntheticDatasetV3(Dataset):
 
 def load_real_samples(metadata_csv: str = "realdataset/metadata.csv", val_ratio: float = 0.15, seed: int = 42):
     base_dir = Path(metadata_csv).parent
-    with open(metadata_csv, "r", encoding="utf-8") as f:
+    with open(metadata_csv, encoding="utf-8") as f:
         lines = [line.strip().split(",") for line in f if line.strip()][1:]
 
     by_char = {}

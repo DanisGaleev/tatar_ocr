@@ -1,18 +1,20 @@
 import base64
 import logging
+
 import httpx
-from typing import Optional
+
 from app.core.config import settings
 from app.services.task_extractor.base import BaseOCRClient
 
 logger = logging.getLogger(__name__)
 
+
 class YandexOCRClient(BaseOCRClient):
     def __init__(
         self,
-        api_key: Optional[str] = None,
-        folder_id: Optional[str] = None,
-        ocr_url: Optional[str] = None,
+        api_key: str | None = None,
+        folder_id: str | None = None,
+        ocr_url: str | None = None,
         timeout: float = 60.0,
     ):
         self.api_key = api_key or settings.YANDEX_API_KEY
@@ -68,7 +70,9 @@ class YandexOCRClient(BaseOCRClient):
                 raise RuntimeError(f"Yandex OCR HTTP {exc.response.status_code}: {err_detail}") from exc
             except httpx.TimeoutException as exc:
                 logger.error("Yandex OCR request timed out after %s seconds", self.timeout)
-                raise RuntimeError(f"Yandex OCR timeout: запрос превысил лимит ожидания ({self.timeout}с). Попробуйте еще раз.") from exc
+                raise RuntimeError(
+                    f"Yandex OCR timeout: запрос превысил лимит ожидания ({self.timeout}с). Попробуйте еще раз."
+                ) from exc
             except Exception as exc:
                 err_msg = str(exc) or repr(exc) or type(exc).__name__
                 logger.error("Yandex OCR connection error: %s (%s)", type(exc).__name__, err_msg)

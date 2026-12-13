@@ -1,7 +1,8 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends, Header, status
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.teacher_scope import normalize_teacher_uuid
@@ -9,11 +10,12 @@ from app.models.teacher import TeacherModel
 from app.schemas.auth import (
     DeviceHandshakeRequest,
     DeviceHandshakeResponse,
-    TeacherPreferences,
     GradingScale,
+    TeacherPreferences,
 )
 
 router = APIRouter(prefix="/auth", tags=["Teacher Identity"])
+
 
 @router.post(
     "/device-handshake",
@@ -56,7 +58,7 @@ async def device_handshake(
         teacher.grade_3_min_pct = payload.grading_scale.grade_3_min_pct
         if payload.confidence_flag_threshold is not None:
             teacher.confidence_flag_threshold = payload.confidence_flag_threshold
-        teacher.updated_at = datetime.now(timezone.utc)
+        teacher.updated_at = datetime.now(UTC)
 
     await db.commit()
     await db.refresh(teacher)

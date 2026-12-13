@@ -1,10 +1,11 @@
 import random
-from typing import Optional, List, Dict, Any
+from typing import Any
+
 from app.generators.base import BaseTaskGenerator, TaskDraft
 from app.generators.lexicon import (
-    SYNONYM_PAIRS,
     COMPOUND_WORDS,
     ODD_ONE_OUT_SETS,
+    SYNONYM_PAIRS,
 )
 
 
@@ -23,7 +24,7 @@ class SynonymsGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 5,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -76,7 +77,7 @@ class CompoundWordsGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 6,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -98,7 +99,9 @@ class CompoundWordsGenerator(BaseTaskGenerator):
             metadata={"part1": p1, "part2": p2},
         )
 
-    def create_custom(self, part1: str, part2: str, expected_compound: str, grade_level: int = 6, **kwargs: Any) -> TaskDraft:
+    def create_custom(
+        self, part1: str, part2: str, expected_compound: str, grade_level: int = 6, **kwargs: Any
+    ) -> TaskDraft:
         clean_comp = expected_compound.strip().upper()
         prompt = f"Кушма сүз ясагыз: {part1.strip()} + {part2.strip()} ->"
         cell_count = max(8, len(clean_comp))
@@ -129,7 +132,7 @@ class OddOneOutGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 5,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -152,7 +155,7 @@ class OddOneOutGenerator(BaseTaskGenerator):
             metadata={"words": words},
         )
 
-    def create_custom(self, words: List[str], expected_odd_word: str, grade_level: int = 5, **kwargs: Any) -> TaskDraft:
+    def create_custom(self, words: list[str], expected_odd_word: str, grade_level: int = 5, **kwargs: Any) -> TaskDraft:
         clean_odd = expected_odd_word.strip().upper()
         prompt = f"Артык сүзне табыгыз: {', '.join(words)} ->"
         cell_count = max(8, len(clean_odd))

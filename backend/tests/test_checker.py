@@ -1,11 +1,13 @@
 import pytest
+
 from app.generators.checker import (
-    verify_question_cells,
-    verify_test_submission,
+    GradingScale,
     calculate_final_grade,
     normalize_char,
-    GradingScale,
+    verify_question_cells,
+    verify_test_submission,
 )
+
 
 class TestVerificationAndCheckingMechanism:
     """Rigorous tests for OCR answer checking, scoring, homoglyphs, and grading logic."""
@@ -165,7 +167,7 @@ class TestVerificationAndCheckingMechanism:
 
     def test_full_test_submission_and_grade_calculation(self):
         scale = GradingScale(grade_5_min_pct=85, grade_4_min_pct=70, grade_3_min_pct=50)
-        
+
         assert calculate_final_grade(90.0, scale) == 5
         assert calculate_final_grade(85.0, scale) == 5
         assert calculate_final_grade(75.0, scale) == 4
@@ -185,7 +187,10 @@ class TestVerificationAndCheckingMechanism:
             {"question_number": 1, "cells": [{"cell_index": i, "predicted_char": c} for i, c in enumerate("КИТАПКА ")]},
             {"question_number": 2, "cells": [{"cell_index": i, "predicted_char": c} for i, c in enumerate("ӨСТӘЛДӘН")]},
             {"question_number": 3, "cells": [{"cell_index": i, "predicted_char": c} for i, c in enumerate("БАЛАЛАР ")]},
-            {"question_number": 4, "cells": [{"cell_index": i, "predicted_char": c} for i, c in enumerate("ЯЛГАН  ")]}, # Wrong
+            {
+                "question_number": 4,
+                "cells": [{"cell_index": i, "predicted_char": c} for i, c in enumerate("ЯЛГАН  ")],
+            },  # Wrong
         ]
         result = verify_test_submission(questions, submissions, scale)
         assert result.overall_score == 3.0
@@ -234,13 +239,16 @@ class TestVerificationAndCheckingMechanism:
             verify_test_submission([], [])
 
         # 17 / 20 = 85.0% -> Grade 5; test boundary where round(pct, 1) == 85.0
-        questions = [
-            {"question_number": i, "expected_answer": "АК", "cell_count": 2}
-            for i in range(1, 2001)
-        ]
+        questions = [{"question_number": i, "expected_answer": "АК", "cell_count": 2} for i in range(1, 2001)]
         # 1699 / 2000 = 84.95% -> rounds to 85.0 -> grade 5
         subs = [
-            {"question_number": i, "cells": [{"cell_index": 0, "predicted_char": "А"}, {"cell_index": 1, "predicted_char": "К" if i <= 1699 else "Г"}]}
+            {
+                "question_number": i,
+                "cells": [
+                    {"cell_index": 0, "predicted_char": "А"},
+                    {"cell_index": 1, "predicted_char": "К" if i <= 1699 else "Г"},
+                ],
+            }
             for i in range(1, 2001)
         ]
         result = verify_test_submission(

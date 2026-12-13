@@ -1,15 +1,16 @@
 import random
-from typing import Optional, List, Any
+from typing import Any
+
 from app.generators.base import BaseTaskGenerator, TaskDraft
-from app.generators.russian.phonetics import clean_russian_word, mask_orthogram_combination
 from app.generators.russian.lexicon import (
-    ORTHOGRAM_COMBINATION_WORDS,
-    UNSTRESSED_VOWEL_ITEMS,
-    PAIRED_CONSONANT_ITEMS,
-    UNPRONOUNCEABLE_CONSONANT_ITEMS,
-    SOFT_HARD_SIGN_ITEMS,
     DICTIONARY_WORDS_ITEMS,
+    ORTHOGRAM_COMBINATION_WORDS,
+    PAIRED_CONSONANT_ITEMS,
+    SOFT_HARD_SIGN_ITEMS,
+    UNPRONOUNCEABLE_CONSONANT_ITEMS,
+    UNSTRESSED_VOWEL_ITEMS,
 )
+from app.generators.russian.phonetics import clean_russian_word, mask_orthogram_combination
 
 
 class RuOrthogramCombinationsGenerator(BaseTaskGenerator):
@@ -35,9 +36,9 @@ class RuOrthogramCombinationsGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 1,
-        stems: Optional[List[str]] = None,
+        stems: list[str] | None = None,
         **kwargs: Any,
     ) -> TaskDraft:
         rng = random.Random(seed) if seed is not None else random.Random()
@@ -103,7 +104,7 @@ class RuUnstressedVowelGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 2,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -170,7 +171,7 @@ class RuPairedConsonantGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 2,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -237,7 +238,7 @@ class RuUnpronounceableConsonantGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 3,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -303,7 +304,7 @@ class RuSoftHardSignGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 3,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -362,7 +363,7 @@ class RuDictionaryWordsGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 2,
         **kwargs: Any,
     ) -> TaskDraft:

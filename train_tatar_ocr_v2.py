@@ -8,34 +8,37 @@ Tatar OCR v2 Domain-Aligned & Confusion-Aware Training Pipeline
 - Strictly zero data leakage: `benchmark/images/blank_01..12.jpg` are NEVER used in training or validation.
 """
 
+import copy
+import io
 import os
+import random
 import sys
 import time
-import copy
-import json
-import random
 from pathlib import Path
-
-sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
 
 import cv2
 import numpy as np
-from PIL import Image
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from torch.utils.data import Dataset, DataLoader
+from PIL import Image
+from torch.optim.adamw import AdamW
+from torch.optim.lr_scheduler import CosineAnnealingLR
+from torch.utils.data import DataLoader, Dataset
 
+from finetune_advanced_pipeline import advanced_augment_real_cell
 from tatar_ocr_augmentation import (
     TATAR_UPPERCASE,
-    get_available_fonts,
-    render_base_char,
-    generate_augmented_cell_image,
-    normalize_real_cell_like_scanner,
     apply_elastic_wobble,
+    generate_augmented_cell_image,
+    get_available_fonts,
+    normalize_real_cell_like_scanner,
+    render_base_char,
 )
 from tatar_ocr_dataset import TatarOCRNet
-from finetune_advanced_pipeline import advanced_augment_real_cell
+
+if isinstance(sys.stdout, io.TextIOWrapper):
+    sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
 
 
 # ---------------------------------------------------------------------------
@@ -79,6 +82,7 @@ class ConfusionAwareLoss(nn.Module):
     Combines label-smoothed Cross-Entropy with an explicit rival-suppression penalty
     on known handwritten confusion pairs (e.g. П<->Һ/Л/И, Н<->М/Ң, Ә<->Э/Я, У<->Ч, Ц<->Щ).
     """
+
     def __init__(self, chars, smoothing=0.03, rival_weight=0.45):
         super().__init__()
         self.chars = chars
@@ -110,6 +114,7 @@ class ConfusionAwareLoss(nn.Module):
 # ---------------------------------------------------------------------------
 # Real Dataset Augmentation (Scanner-Normalized + Distant Camera Simulation)
 # ---------------------------------------------------------------------------
+
 
 def augment_scanner_normalized_real_cell(norm_64, is_train=True):
     """
@@ -177,7 +182,7 @@ def load_v2_real_dataset(metadata_csv="realdataset/metadata.csv", val_ratio=0.15
     - `raw_64`: original 64x64 cell image
     """
     base_dir = Path(metadata_csv).parent
-    with open(metadata_csv, "r", encoding="utf-8") as f:
+    with open(metadata_csv, encoding="utf-8") as f:
         lines = [line.strip().split(",") for line in f if line.strip()]
     rows = lines[1:]
 
@@ -248,6 +253,7 @@ class V2SyntheticHandwritingDataset(Dataset):
     Generates online v2 synthetic handwritten cells aligned with `BlankOCRScanner.classify_cell`,
     with higher sampling weight on the 23 confusion-prone classes.
     """
+
     def __init__(self, chars, fonts_dict, font_weights, epoch_size=4500, is_train=True, seed=123):
         self.chars = chars
         self.num_classes = len(chars)
@@ -361,8 +367,7 @@ def recalibrate_bn(model, real_loader, synth_loader, device, num_batches=35):
 
 def export_v2_onnx_and_int8(model, save_fp32_path, save_int8_path):
     """Exports FP32 ONNX model and dynamically quantizes to INT8 ONNX."""
-    import onnx
-    from onnxruntime.quantization import quantize_dynamic, QuantType
+    from onnxruntime.quantization import QuantType, quantize_dynamic
 
     model.eval()
     dummy_input = torch.randn(1, 1, 64, 64)
@@ -375,11 +380,12 @@ def export_v2_onnx_and_int8(model, save_fp32_path, save_int8_path):
         dynamic_axes={"input": {0: "batch_size"}, "output": {0: "batch_size"}},
         opset_version=14,
     )
-    print(f"✓ Exported FP32 ONNX model: {save_fp32_path} ({os.path.getsize(save_fp32_path)/1024:.1f} KB)")
+    print(f"✓ Exported FP32 ONNX model: {save_fp32_path} ({os.path.getsize(save_fp32_path) / 1024:.1f} KB)")
 
     # Fuse Conv+BN before dynamic quantization by running ONNX Runtime pre-processing / quantization
     try:
         from onnxruntime.quantization.shape_inference import quant_pre_process
+
         prep_path = str(save_fp32_path).replace("_fp32.onnx", "_prep.onnx")
         quant_pre_process(str(save_fp32_path), prep_path, skip_symbolic_shape=False)
         src_for_quant = prep_path
@@ -394,7 +400,7 @@ def export_v2_onnx_and_int8(model, save_fp32_path, save_int8_path):
     )
     if prep_path and os.path.exists(prep_path):
         os.remove(prep_path)
-    print(f"✓ Exported INT8 ONNX model: {save_int8_path} ({os.path.getsize(save_int8_path)/1024:.1f} KB)")
+    print(f"✓ Exported INT8 ONNX model: {save_int8_path} ({os.path.getsize(save_int8_path) / 1024:.1f} KB)")
 
 
 def run_v2_training(
@@ -443,7 +449,7 @@ def run_v2_training(
     val_orig_loader = DataLoader(val_real_orig_ds, batch_size=64, shuffle=False)
     val_synth_loader = DataLoader(val_synth_ds, batch_size=64, shuffle=False)
 
-    print(f"Loaded Training & Validation Sets (39 Uppercase Classes):")
+    print("Loaded Training & Validation Sets (39 Uppercase Classes):")
     print(f"  • Real Train Samples (with hard-class oversampling): {len(train_real_ds)}")
     print(f"  • Synthetic v2 Samples per Epoch:                    {len(train_synth_ds)}")
     print(f"  • Held-out Real Val (Scanner-Normalized):            {len(val_real_scanner_ds)}")
@@ -457,7 +463,7 @@ def run_v2_training(
     base_scanner_acc = evaluate_model(model, val_scanner_loader, device)
     base_orig_acc = evaluate_model(model, val_orig_loader, device)
     base_synth_acc = evaluate_model(model, val_synth_loader, device)
-    print(f"\n--- Pre-Fine-Tuning v1 Baseline Validation ---")
+    print("\n--- Pre-Fine-Tuning v1 Baseline Validation ---")
     print(f"  • v1 on Scanner-Normalized Real Val: {base_scanner_acc:.2f}%")
     print(f"  • v1 on Legacy Real Val:             {base_orig_acc:.2f}%")
     print(f"  • v1 on v2 Handwritten Allograph Val:{base_synth_acc:.2f}%\n")
@@ -466,20 +472,22 @@ def run_v2_training(
     criterion = ConfusionAwareLoss(chars, smoothing=0.03, rival_weight=0.45).to(device)
     early_params = list(model.features[:8].parameters())
     late_params = list(model.features[8:].parameters()) + list(model.classifier.parameters())
-    optimizer = torch.optim.AdamW(
+    optimizer = AdamW(
         [
             {"params": early_params, "lr": 4e-5},
             {"params": late_params, "lr": 1.8e-4},
         ],
         weight_decay=1e-4,
     )
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-5)
+    scheduler = CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-5)  # type: ignore[arg-type]  # torch 2.4.1 unannotated eta_min=0
 
     best_combined_score = -1.0
     best_finetuned_state = copy.deepcopy(model.state_dict())
 
     print("=" * 82)
-    print(f"{'Epoch':^6} | {'Loss':^8} | {'Train Acc':^9} | {'RealScan Val':^12} | {'Allograph Val':^13} | {'Combined':^9} | {'Time':^6}")
+    print(
+        f"{'Epoch':^6} | {'Loss':^8} | {'Train Acc':^9} | {'RealScan Val':^12} | {'Allograph Val':^13} | {'Combined':^9} | {'Time':^6}"
+    )
     print("=" * 82)
 
     for ep in range(1, epochs + 1):
@@ -526,7 +534,9 @@ def run_v2_training(
             best_finetuned_state = copy.deepcopy(model.state_dict())
 
         star = " ★" if is_best else ""
-        print(f"{ep:^6d} | {tr_loss:^8.4f} | {tr_acc:^8.2f}% | {v_scan:^11.2f}% | {v_synth:^12.2f}% | {combined:^8.2f}% | {dt:^5.1f}s{star}")
+        print(
+            f"{ep:^6d} | {tr_loss:^8.4f} | {tr_acc:^8.2f}% | {v_scan:^11.2f}% | {v_synth:^12.2f}% | {combined:^8.2f}% | {dt:^5.1f}s{star}"
+        )
 
     # 5. WiSE-FT Weight-Space Ensemble Sweep on Held-Out Validation
     print("\n" + "=" * 82)
@@ -539,7 +549,7 @@ def run_v2_training(
 
     for alpha in [0.50, 0.60, 0.68, 0.75, 0.82, 0.90, 1.00]:
         interp_state = {}
-        for k in base_state.keys():
+        for k in base_state:
             if base_state[k].is_floating_point():
                 interp_state[k] = (1.0 - alpha) * base_state[k] + alpha * best_finetuned_state[k]
             else:
@@ -552,7 +562,9 @@ def run_v2_training(
         v_orig = evaluate_model(model, val_orig_loader, device)
         v_synth = evaluate_model(model, val_synth_loader, device)
         wise_score = 0.45 * v_scan + 0.15 * v_orig + 0.40 * v_synth
-        print(f"  • alpha={alpha:.2f} -> RealScan Val: {v_scan:6.2f}% | Legacy Val: {v_orig:6.2f}% | Allograph Val: {v_synth:6.2f}% | Score: {wise_score:6.2f}%")
+        print(
+            f"  • alpha={alpha:.2f} -> RealScan Val: {v_scan:6.2f}% | Legacy Val: {v_orig:6.2f}% | Allograph Val: {v_synth:6.2f}% | Score: {wise_score:6.2f}%"
+        )
 
         if wise_score >= best_wise_score:
             best_wise_score = wise_score

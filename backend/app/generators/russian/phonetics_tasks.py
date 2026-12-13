@@ -1,8 +1,9 @@
 import random
-from typing import Optional, List, Any
+from typing import Any
+
 from app.generators.base import BaseTaskGenerator, TaskDraft
-from app.generators.russian.phonetics import clean_russian_word, analyze_russian_phonetics
-from app.generators.russian.lexicon import PHONETICS_WORD_POOL, ODD_ONE_OUT_GROUPS
+from app.generators.russian.lexicon import ODD_ONE_OUT_GROUPS, PHONETICS_WORD_POOL
+from app.generators.russian.phonetics import analyze_russian_phonetics, clean_russian_word
 
 
 class RuPhoneticsGenerator(BaseTaskGenerator):
@@ -28,7 +29,7 @@ class RuPhoneticsGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 1,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -90,7 +91,7 @@ class RuPhoneticsGenerator(BaseTaskGenerator):
     def create_custom(
         self,
         question: str,
-        options: List[str],
+        options: list[str],
         correct_letter: str,
         grade_level: int = 1,
         **kwargs: Any,
@@ -135,7 +136,7 @@ class RuOddOneOutGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         grade_level: int = 3,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -168,7 +169,7 @@ class RuOddOneOutGenerator(BaseTaskGenerator):
             metadata={"main_category": main_cat, "odd_category": odd_cat, "odd_word": odd_word, "options": options},
         )
 
-    def create_custom(self, options: List[str], correct_letter: str, grade_level: int = 3, **kwargs: Any) -> TaskDraft:
+    def create_custom(self, options: list[str], correct_letter: str, grade_level: int = 3, **kwargs: Any) -> TaskDraft:
         ans = clean_russian_word(correct_letter).upper()
         if ans not in ("А", "Б", "В"):
             raise ValueError("Correct letter must be 'А', 'Б', or 'В'.")

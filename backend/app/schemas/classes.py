@@ -1,5 +1,7 @@
-from typing import List, Optional, Literal
+from typing import Literal
+
 from pydantic import BaseModel, Field
+
 
 class ClassItem(BaseModel):
     class_id: str
@@ -8,37 +10,43 @@ class ClassItem(BaseModel):
     academic_year: str = "2026-2027"
     student_count: int = 0
 
+
 class ClassesListResponse(BaseModel):
-    classes: List[ClassItem]
+    classes: list[ClassItem]
+
 
 class StudentRosterItem(BaseModel):
     student_id: str
     last_name: str
     first_name: str
-    middle_name: Optional[str] = ""
+    middle_name: str | None = ""
     full_name: str
     short_name: str
+
 
 class ClassStudentsResponse(BaseModel):
     class_id: str
     class_name: str
-    students: List[StudentRosterItem]
+    students: list[StudentRosterItem]
+
 
 class BulkImportStudentsRequest(BaseModel):
     raw_text: str = Field(..., description="Pasted student names list, one per line")
+
 
 class ImportedStudentItem(BaseModel):
     student_id: str
     full_name: str
 
+
 class BulkImportStudentsResponse(BaseModel):
     added_count: int
-    students: List[ImportedStudentItem]
+    students: list[ImportedStudentItem]
 
 
 class AssignTestToClassRequest(BaseModel):
     assignment_id: str
-    due_date: Optional[str] = None
+    due_date: str | None = None
     status: Literal["active", "completed", "archived"] = "active"
 
 
@@ -48,8 +56,8 @@ class ClassAssignmentItem(BaseModel):
     assignment_id: str
     assignment_title: str
     total_variants: int = 1
-    assigned_at: Optional[str] = None
-    due_date: Optional[str] = None
+    assigned_at: str | None = None
+    due_date: str | None = None
     status: str = "active"
     total_students: int = 0
     checked_submissions_count: int = 0
@@ -60,5 +68,4 @@ class ClassAssignmentItem(BaseModel):
 class ClassAssignmentsResponse(BaseModel):
     class_id: str
     class_name: str
-    assignments: List[ClassAssignmentItem]
-
+    assignments: list[ClassAssignmentItem]

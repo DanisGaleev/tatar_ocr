@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import sys
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional, Protocol
+from typing import Any, Protocol
 
 import cv2
 import numpy as np
@@ -63,12 +64,12 @@ class RawBlankStats:
 @dataclass(frozen=True)
 class RawQRPayload:
     raw: str
-    assignment_id: Optional[str] = None
-    variant: Optional[int] = None
-    page: Optional[int] = None
-    total_pages: Optional[int] = None
-    questions_count: Optional[int] = None
-    student_id: Optional[str] = None
+    assignment_id: str | None = None
+    variant: int | None = None
+    page: int | None = None
+    total_pages: int | None = None
+    questions_count: int | None = None
+    student_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -79,7 +80,7 @@ class RawBlankScanResult:
     student_name_cells: list[RawScannedCell]
     questions: list[RawQuestionResult]
     stats: RawBlankStats
-    qr_payload: Optional[RawQRPayload] = None
+    qr_payload: RawQRPayload | None = None
 
 
 class BlankScannerBridgeProtocol(Protocol):
@@ -98,7 +99,7 @@ def _resolve_repo_path(raw_path: str | Path) -> Path:
     return candidate
 
 
-def _load_native_module(native_build_dir: Optional[str | Path] = None) -> Any:
+def _load_native_module(native_build_dir: str | Path | None = None) -> Any:
     global _NATIVE_MODULE
     with _LOAD_LOCK:
         if _NATIVE_MODULE is not None:
@@ -110,11 +111,13 @@ def _load_native_module(native_build_dir: Optional[str | Path] = None) -> Any:
             env_path = _resolve_repo_path(env_native_dir)
             candidates.extend([env_path, env_path / "Release"])
 
-        candidates.extend([
-            _REPO_ROOT / "native" / "build" / "Release",
-            _REPO_ROOT / "native" / "build",
-            _REPO_ROOT,
-        ])
+        candidates.extend(
+            [
+                _REPO_ROOT / "native" / "build" / "Release",
+                _REPO_ROOT / "native" / "build",
+                _REPO_ROOT,
+            ]
+        )
 
         for path in candidates:
             if path.is_dir() and str(path) not in sys.path:
@@ -133,7 +136,7 @@ def _load_native_module(native_build_dir: Optional[str | Path] = None) -> Any:
                     _DLL_DIR_HANDLES.append(os.add_dll_directory(str(dll_dir)))
 
         try:
-            import tatar_ocr_native
+            tatar_ocr_native: Any = importlib.import_module("tatar_ocr_native")
         except ImportError as exc:
             raise NativeScannerUnavailableError(
                 "C++20 native OCR module 'tatar_ocr_native' is not available. "
@@ -145,7 +148,7 @@ def _load_native_module(native_build_dir: Optional[str | Path] = None) -> Any:
         return _NATIVE_MODULE
 
 
-def _safe_int(value: Any) -> Optional[int]:
+def _safe_int(value: Any) -> int | None:
     if value is None or isinstance(value, bool):
         return None
     try:
@@ -154,17 +157,17 @@ def _safe_int(value: Any) -> Optional[int]:
         return None
 
 
-def _parse_qr_string(raw_qr: str) -> Optional[RawQRPayload]:
+def _parse_qr_string(raw_qr: str) -> RawQRPayload | None:
     cleaned = (raw_qr or "").strip()
     if not cleaned:
         return None
 
-    assignment_id: Optional[str] = None
-    variant: Optional[int] = None
-    page: Optional[int] = None
-    total_pages: Optional[int] = None
-    questions_count: Optional[int] = None
-    student_id: Optional[str] = None
+    assignment_id: str | None = None
+    variant: int | None = None
+    page: int | None = None
+    total_pages: int | None = None
+    questions_count: int | None = None
+    student_id: str | None = None
 
     try:
         parsed = json.loads(cleaned)
@@ -193,7 +196,7 @@ def _parse_qr_string(raw_qr: str) -> Optional[RawQRPayload]:
     )
 
 
-def _detect_qr_payload(raw_bgr: np.ndarray, rectified_bgr: Optional[np.ndarray]) -> Optional[RawQRPayload]:
+def _detect_qr_payload(raw_bgr: np.ndarray, rectified_bgr: np.ndarray | None) -> RawQRPayload | None:
     detector = cv2.QRCodeDetector()
     candidates: list[np.ndarray] = []
 
@@ -220,10 +223,7 @@ def _detect_qr_payload(raw_bgr: np.ndarray, rectified_bgr: Optional[np.ndarray])
 
 def _convert_cell(cell_dict: dict[str, Any]) -> RawScannedCell:
     top3_raw = cell_dict.get("top3") or []
-    top3 = [
-        RawTopPrediction(char=str(ch), confidence=round(float(conf), 1))
-        for ch, conf in top3_raw[:3]
-    ]
+    top3 = [RawTopPrediction(char=str(ch), confidence=round(float(conf), 1)) for ch, conf in top3_raw[:3]]
     bbox_raw = cell_dict.get("bbox") or []
     bbox = [int(v) for v in bbox_raw[:4]]
     return RawScannedCell(
@@ -241,9 +241,9 @@ class NativeBlankScannerBridge:
 
     def __init__(
         self,
-        model_path: Optional[str | Path] = None,
-        spec_path: Optional[str | Path] = None,
-        native_build_dir: Optional[str | Path] = None,
+        model_path: str | Path | None = None,
+        spec_path: str | Path | None = None,
+        native_build_dir: str | Path | None = None,
     ):
         self.model_path = _resolve_repo_path(model_path or settings.OCR_MODEL_PATH)
         self.spec_path = _resolve_repo_path(spec_path or settings.OCR_SPEC_PATH)
@@ -309,7 +309,7 @@ class NativeBlankScannerBridge:
 
 
 _DEFAULT_BRIDGE_LOCK = threading.Lock()
-_DEFAULT_BRIDGE: Optional[NativeBlankScannerBridge] = None
+_DEFAULT_BRIDGE: NativeBlankScannerBridge | None = None
 
 
 def get_blank_scanner_bridge() -> NativeBlankScannerBridge:

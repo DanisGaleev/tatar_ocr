@@ -16,38 +16,37 @@ Targeted stage-2 refinement for Tatar OCR Net v3 (MultiScale):
 - Automatic INT8 quantization and 5-level benchmark comparison
 """
 
-import os
-import sys
 import copy
-import time
-import json
+import os
 import random
+import sys
+import time
 from pathlib import Path
+
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from PIL import Image
+from torch.optim.adamw import AdamW
+from torch.optim.lr_scheduler import CosineAnnealingLR
+from torch.utils.data import DataLoader
 
 WORKSPACE_DIR = Path(__file__).resolve().parent.parent
 if str(WORKSPACE_DIR) not in sys.path:
     sys.path.insert(0, str(WORKSPACE_DIR))
 
-import numpy as np
-import cv2
-from PIL import Image
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
-from torch.utils.data import DataLoader, Dataset
-
-from v3.architecture import (
+from tatar_ocr_augmentation import TATAR_UPPERCASE  # noqa: E402
+from v3.architecture import (  # noqa: E402
     TatarOCRNetV3_MultiScale,
     count_parameters,
 )
-from v3.dataset import (
+from v3.compare_v2_v3 import compare_models  # noqa: E402
+from v3.dataset import (  # noqa: E402
     RealDatasetV3,
     SyntheticDatasetV3,
     normalize_real_cell_like_scanner,
 )
-from v3.evaluate_blanks import evaluate_model_on_blanks
-from v3.compare_v2_v3 import compare_models
-from tatar_ocr_augmentation import TATAR_UPPERCASE
 
 # Refined confusion matrix with bidirectional rival mapping
 EXPANDED_CONFUSION_GROUPS = {
@@ -112,7 +111,7 @@ class RefinedConfusionLoss(nn.Module):
 
 def load_priority_real_samples(metadata_csv: str = "realdataset/metadata.csv", val_ratio: float = 0.15, seed: int = 42):
     base_dir = Path(metadata_csv).parent
-    with open(metadata_csv, "r", encoding="utf-8") as f:
+    with open(metadata_csv, encoding="utf-8") as f:
         lines = [line.strip().split(",") for line in f if line.strip()][1:]
 
     by_char = {}
@@ -156,8 +155,7 @@ def load_priority_real_samples(metadata_csv: str = "realdataset/metadata.csv", v
 
 
 def export_onnx_models(model: nn.Module, fp32_path: Path, int8_path: Path):
-    import onnx
-    from onnxruntime.quantization import quantize_dynamic, QuantType
+    from onnxruntime.quantization import QuantType, quantize_dynamic
 
     model.eval()
     model_cpu = copy.deepcopy(model).to("cpu")
@@ -174,11 +172,12 @@ def export_onnx_models(model: nn.Module, fp32_path: Path, int8_path: Path):
         opset_version=14,
     )
     fp32_size_kb = os.path.getsize(fp32_path) / 1024.0
-    print(f"  ✓ Exported FP32 ONNX: {fp32_path} ({fp32_size_kb:.1f} KB / {fp32_size_kb/1024:.2f} MB)")
+    print(f"  ✓ Exported FP32 ONNX: {fp32_path} ({fp32_size_kb:.1f} KB / {fp32_size_kb / 1024:.2f} MB)")
 
     prep_path = fp32_path.parent / f"{fp32_path.stem}_prep.onnx"
     try:
         from onnxruntime.quantization.shape_inference import quant_pre_process
+
         quant_pre_process(str(fp32_path), str(prep_path), skip_symbolic_shape=False)
         src_for_quant = str(prep_path)
     except Exception:
@@ -193,7 +192,7 @@ def export_onnx_models(model: nn.Module, fp32_path: Path, int8_path: Path):
         os.remove(prep_path)
 
     int8_size_kb = os.path.getsize(int8_path) / 1024.0
-    print(f"  ✓ Exported INT8 ONNX: {int8_path} ({int8_size_kb:.1f} KB / {int8_size_kb/1024:.2f} MB)")
+    print(f"  ✓ Exported INT8 ONNX: {int8_path} ({int8_size_kb:.1f} KB / {int8_size_kb / 1024:.2f} MB)")
 
 
 def recalibrate_bn(model: nn.Module, loader_a, loader_b, device, num_batches: int = 50):
@@ -223,7 +222,7 @@ def run_stage2_finetuning(
     device = torch.device(device_str)
     print("=" * 80)
     print(f"TATAR OCR v3 STAGE-2 TARGETED FINE-TUNING (Device: {device})")
-    print(f"Focus: Suppressing К<->И, Җ<->Ж, Н<->М, П<->И, Һ<->Ь, О<->Й | Target FEM >= 85-90%")
+    print("Focus: Suppressing К<->И, Җ<->Ж, Н<->М, П<->И, Һ<->Ь, О<->Й | Target FEM >= 85-90%")
     print(f"Epochs: {epochs} | Batch Size: {batch_size} | Resume: {resume_path}")
     print("=" * 80)
 
@@ -242,11 +241,13 @@ def run_stage2_finetuning(
 
     model = model.to(device)
     params = count_parameters(model)
-    print(f"Parameters: {params:,} ({params * 4 / (1024*1024):.2f} MB float32)")
+    print(f"Parameters: {params:,} ({params * 4 / (1024 * 1024):.2f} MB float32)")
 
     # 2. Datasets
     print("\nPreparing priority datasets...")
-    train_real_samples, val_real_samples = load_priority_real_samples("realdataset/metadata.csv", val_ratio=0.15, seed=42)
+    train_real_samples, val_real_samples = load_priority_real_samples(
+        "realdataset/metadata.csv", val_ratio=0.15, seed=42
+    )
     real_train_ds = RealDatasetV3(train_real_samples, is_train=True)
     real_val_ds = RealDatasetV3(val_real_samples, is_train=False)
 
@@ -259,7 +260,7 @@ def run_stage2_finetuning(
         drop_last=True,
         num_workers=6,
         pin_memory=(device.type == "cuda"),
-        persistent_workers=True
+        persistent_workers=True,
     )
     synth_loader = DataLoader(
         synth_p2_ds,
@@ -268,9 +269,11 @@ def run_stage2_finetuning(
         drop_last=True,
         num_workers=6,
         pin_memory=(device.type == "cuda"),
-        persistent_workers=True
+        persistent_workers=True,
     )
-    val_loader = DataLoader(real_val_ds, batch_size=batch_size, shuffle=False, num_workers=4, pin_memory=(device.type == "cuda"))
+    val_loader = DataLoader(
+        real_val_ds, batch_size=batch_size, shuffle=False, num_workers=4, pin_memory=(device.type == "cuda")
+    )
 
     print(f"  • Real Train Samples (with 4x priority oversampling): {len(real_train_ds)}")
     print(f"  • Synthetic Complement per Epoch:                      {len(synth_p2_ds)}")
@@ -284,13 +287,16 @@ def run_stage2_finetuning(
     mid_params = list(model.stage2.parameters()) + list(model.stage3.parameters()) + list(model.stage4.parameters())
     cls_params = list(model.classifier.parameters())
 
-    optimizer = torch.optim.AdamW([
-        {"params": stem_params, "lr": 6e-5},
-        {"params": mid_params, "lr": 1.2e-4},
-        {"params": cls_params, "lr": 2.5e-4},
-    ], weight_decay=1.5e-4)
+    optimizer = AdamW(
+        [
+            {"params": stem_params, "lr": 6e-5},
+            {"params": mid_params, "lr": 1.2e-4},
+            {"params": cls_params, "lr": 2.5e-4},
+        ],
+        weight_decay=1.5e-4,
+    )
 
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=2e-6)
+    scheduler = CosineAnnealingLR(optimizer, T_max=epochs, eta_min=2e-6)  # type: ignore[arg-type]  # torch 2.4.1 unannotated eta_min=0
 
     best_val_acc = 0.0
     best_state = copy.deepcopy(model.state_dict())
@@ -345,7 +351,9 @@ def run_stage2_finetuning(
             best_state = copy.deepcopy(model.state_dict())
 
         best_flag = " ★ BEST" if is_best else ""
-        print(f"  Epoch {epoch:2d}/{epochs:2d} | Loss: {tot_loss/count:.4f} | Train Acc: {train_acc:5.1f}% | Real Val Acc: {val_acc:5.2f}% (Best: {best_val_acc:5.2f}%){best_flag} | {ep_time:.1f}s")
+        print(
+            f"  Epoch {epoch:2d}/{epochs:2d} | Loss: {tot_loss / count:.4f} | Train Acc: {train_acc:5.1f}% | Real Val Acc: {val_acc:5.2f}% (Best: {best_val_acc:5.2f}%){best_flag} | {ep_time:.1f}s"
+        )
 
     # 4. Finalize Model with Best Real Weights
     print("\n" + "=" * 80)
@@ -383,6 +391,7 @@ def run_stage2_finetuning(
 
 if __name__ == "__main__":
     import argparse
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--epochs", type=int, default=18)
     parser.add_argument("--batch-size", type=int, default=64)

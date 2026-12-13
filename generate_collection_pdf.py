@@ -4,16 +4,20 @@ Maximized printable rows (1cm x 1cm boxes), no decorative overhead.
 Fits 24 rows per page (17 boxes of 1cm x 1cm per row) across 4-5 pages.
 """
 
+import io
 import sys
 from pathlib import Path
-sys.stdout.reconfigure(encoding='utf-8', line_buffering=True)
 
 import matplotlib
-matplotlib.use('Agg')
+
+matplotlib.use("Agg")
+import matplotlib.font_manager as fm
+import matplotlib.patches as patches
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_pdf import PdfPages
-import matplotlib.patches as patches
-import matplotlib.font_manager as fm
+
+if isinstance(sys.stdout, io.TextIOWrapper):
+    sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
 
 # Register font for Tatar letters
 font_path = Path("fonts/PlaypenSans.ttf")
@@ -40,7 +44,6 @@ LETTER_SCHEDULE = [
     ("Ө", 5),
     ("Ү", 5),
     ("Һ", 5),
-
     # High confusion Cyrillic pairs (4 rows each)
     ("Щ", 4),
     ("Ц", 4),
@@ -50,7 +53,6 @@ LETTER_SCHEDULE = [
     ("Ю", 4),
     ("Б", 4),
     ("Э", 4),
-
     # Standard Cyrillic letters (2 rows each)
     ("А", 2),
     ("В", 2),
@@ -77,7 +79,6 @@ LETTER_SCHEDULE = [
     ("Ы", 2),
     ("Ь", 2),
     ("Я", 2),
-
     # Extra reinforcement for the most difficult Tatar letters to reach exactly 120 rows
     ("Ә", 2),
     ("Җ", 2),
@@ -106,16 +107,15 @@ def generate_collection_pdf(output_pdf="dataset/tatar_handwriting_collection_she
 
     # Utilitarian geometry to maximize space
     margin_left_mm = 10.0
-    margin_right_mm = 10.0
     margin_top_mm = 8.0
-    
+
     prompt_w_mm = 12.0
     prompt_gap_mm = 3.0
-    
+
     # 17 boxes of exactly 10mm x 10mm (1cm x 1cm)
     box_size_mm = 10.0
     num_boxes = 17
-    
+
     row_height_mm = 10.0
     row_gap_mm = 1.8  # Minimal compact gap between rows
 
@@ -126,13 +126,17 @@ def generate_collection_pdf(output_pdf="dataset/tatar_handwriting_collection_she
             ax.set_xlim(0, page_w_mm)
             ax.set_ylim(0, page_h_mm)
             ax.invert_yaxis()
-            ax.axis('off')
+            ax.axis("off")
 
             # Minimal single-line page marker at very top edge
             ax.text(
-                margin_left_mm, 5.5,
+                margin_left_mm,
+                5.5,
                 f"«Кара куян» Бланк рукописных букв (клетка 1×1 см) • Лист {page_num}/{TOTAL_PAGES}",
-                fontsize=7.0, fontname='sans-serif', color='#475569', va='bottom'
+                fontsize=7.0,
+                fontname="sans-serif",
+                color="#475569",
+                va="bottom",
             )
 
             # Draw 24 rows
@@ -141,34 +145,47 @@ def generate_collection_pdf(output_pdf="dataset/tatar_handwriting_collection_she
 
             for r_idx, char in enumerate(page_rows):
                 y_top = margin_top_mm + r_idx * (row_height_mm + row_gap_mm)
-                
+
                 # 1. Letter prompt indicator on the left
-                ax.add_patch(patches.Rectangle(
-                    (margin_left_mm, y_top), prompt_w_mm, row_height_mm,
-                    facecolor='#f8fafc', edgecolor='#000000', lw=0.8
-                ))
+                ax.add_patch(
+                    patches.Rectangle(
+                        (margin_left_mm, y_top),
+                        prompt_w_mm,
+                        row_height_mm,
+                        facecolor="#f8fafc",
+                        edgecolor="#000000",
+                        lw=0.8,
+                    )
+                )
                 ax.text(
-                    margin_left_mm + prompt_w_mm / 2.0, y_top + row_height_mm / 2.0,
-                    char, fontname=font_name, fontsize=14, weight='normal',
-                    ha='center', va='center', color='#000000'
+                    margin_left_mm + prompt_w_mm / 2.0,
+                    y_top + row_height_mm / 2.0,
+                    char,
+                    fontname=font_name,
+                    fontsize=14,
+                    weight="normal",
+                    ha="center",
+                    va="center",
+                    color="#000000",
                 )
 
                 # 2. 17 contiguous 1cm x 1cm boxes
                 boxes_x_start = margin_left_mm + prompt_w_mm + prompt_gap_mm
                 strip_w = num_boxes * box_size_mm
-                
+
                 # Outer rectangle of row strip
-                ax.add_patch(patches.Rectangle(
-                    (boxes_x_start, y_top), strip_w, row_height_mm,
-                    facecolor='none', edgecolor='#000000', lw=0.7
-                ))
-                
+                ax.add_patch(
+                    patches.Rectangle(
+                        (boxes_x_start, y_top), strip_w, row_height_mm, facecolor="none", edgecolor="#000000", lw=0.7
+                    )
+                )
+
                 # Thin divider lines between boxes
                 for b_idx in range(1, num_boxes):
                     x_div = boxes_x_start + b_idx * box_size_mm
-                    ax.plot([x_div, x_div], [y_top, y_top + row_height_mm], color='#000000', lw=0.4)
+                    ax.plot([x_div, x_div], [y_top, y_top + row_height_mm], color="#000000", lw=0.4)
 
-            pdf.savefig(fig, dpi=300, bbox_inches='tight', pad_inches=0)
+            pdf.savefig(fig, dpi=300, bbox_inches="tight", pad_inches=0)
             plt.close(fig)
             print(f"Generated Page {page_num}/{TOTAL_PAGES} ({len(page_rows)} rows)")
 
@@ -186,7 +203,7 @@ def render_preview_png(preview_png="dataset/collection_sheet_preview_page1.png")
     ax.set_xlim(0, page_w_mm)
     ax.set_ylim(0, page_h_mm)
     ax.invert_yaxis()
-    ax.axis('off')
+    ax.axis("off")
 
     margin_left_mm = 10.0
     margin_top_mm = 8.0
@@ -198,35 +215,47 @@ def render_preview_png(preview_png="dataset/collection_sheet_preview_page1.png")
     row_gap_mm = 1.8
 
     ax.text(
-        margin_left_mm, 5.5,
+        margin_left_mm,
+        5.5,
         "«Кара куян» Бланк рукописных букв (клетка 1×1 см) • Лист 1/5",
-        fontsize=7.0, fontname='sans-serif', color='#475569', va='bottom'
+        fontsize=7.0,
+        fontname="sans-serif",
+        color="#475569",
+        va="bottom",
     )
 
     page_rows = all_rows[0:ROWS_PER_PAGE]
     for r_idx, char in enumerate(page_rows):
         y_top = margin_top_mm + r_idx * (row_height_mm + row_gap_mm)
-        ax.add_patch(patches.Rectangle(
-            (margin_left_mm, y_top), prompt_w_mm, row_height_mm,
-            facecolor='#f8fafc', edgecolor='#000000', lw=0.8
-        ))
+        ax.add_patch(
+            patches.Rectangle(
+                (margin_left_mm, y_top), prompt_w_mm, row_height_mm, facecolor="#f8fafc", edgecolor="#000000", lw=0.8
+            )
+        )
         ax.text(
-            margin_left_mm + prompt_w_mm / 2.0, y_top + row_height_mm / 2.0,
-            char, fontname=font_name, fontsize=14, weight='normal',
-            ha='center', va='center', color='#000000'
+            margin_left_mm + prompt_w_mm / 2.0,
+            y_top + row_height_mm / 2.0,
+            char,
+            fontname=font_name,
+            fontsize=14,
+            weight="normal",
+            ha="center",
+            va="center",
+            color="#000000",
         )
 
         boxes_x_start = margin_left_mm + prompt_w_mm + prompt_gap_mm
         strip_w = num_boxes * box_size_mm
-        ax.add_patch(patches.Rectangle(
-            (boxes_x_start, y_top), strip_w, row_height_mm,
-            facecolor='none', edgecolor='#000000', lw=0.7
-        ))
+        ax.add_patch(
+            patches.Rectangle(
+                (boxes_x_start, y_top), strip_w, row_height_mm, facecolor="none", edgecolor="#000000", lw=0.7
+            )
+        )
         for b_idx in range(1, num_boxes):
             x_div = boxes_x_start + b_idx * box_size_mm
-            ax.plot([x_div, x_div], [y_top, y_top + row_height_mm], color='#000000', lw=0.4)
+            ax.plot([x_div, x_div], [y_top, y_top + row_height_mm], color="#000000", lw=0.4)
 
-    fig.savefig(str(out_png), dpi=200, bbox_inches='tight', pad_inches=0.05)
+    fig.savefig(str(out_png), dpi=200, bbox_inches="tight", pad_inches=0.05)
     plt.close(fig)
     print(f"Preview PNG saved to: {out_png}")
 

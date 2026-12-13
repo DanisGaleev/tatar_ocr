@@ -1,12 +1,12 @@
 import pytest
 import pytest_asyncio
-from httpx import AsyncClient, ASGITransport
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
-from app.main import app, lifespan
 from app.core.database import Base, get_db
-from app.models import TaskBankModel, AssembledTestModel, TeacherModel, ClassModel, StudentModel, SubmissionModel
+from app.main import app
+from app.models import TaskBankModel
 
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 
@@ -22,16 +22,18 @@ TestSessionLocal = async_sessionmaker(
     autoflush=False,
 )
 
+
 async def override_get_db():
     async with TestSessionLocal() as session:
         yield session
+
 
 @pytest_asyncio.fixture(autouse=True)
 async def prepare_database():
     app.dependency_overrides[get_db] = override_get_db
     async with test_engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    
+
     # Pre-seed sample task
     async with TestSessionLocal() as session:
         sample_task = TaskBankModel(
@@ -55,11 +57,13 @@ async def prepare_database():
     await test_engine.dispose()
     app.dependency_overrides.clear()
 
+
 @pytest_asyncio.fixture
 async def client():
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
+
 
 class TestConstructorAndAssignmentsAPI:
     """Async API integration tests including adversarial error cases and schema invariants."""
@@ -120,7 +124,7 @@ class TestConstructorAndAssignmentsAPI:
         assert data["task_id"].startswith("tsk_")
 
         # Verify it is now retrievable via bank search
-        search_res = await client.get(f"/api/v1/constructor/tasks?query=ДУСЛАР")
+        search_res = await client.get("/api/v1/constructor/tasks?query=ДУСЛАР")
         assert search_res.status_code == 200
         found = search_res.json()
         assert len(found) == 1
@@ -151,13 +155,13 @@ class TestConstructorAndAssignmentsAPI:
         }
         res1 = await client.post("/api/v1/constructor/generate", json=payload)
         res2 = await client.post("/api/v1/constructor/generate", json=payload)
-        
+
         assert res1.status_code == 200
         assert res2.status_code == 200
-        
+
         data1 = res1.json()
         data2 = res2.json()
-        
+
         assert data1["count"] == 3
         # Invariant: identical seed returns identical prompts and expected answers
         assert [t["prompt_tt"] for t in data1["tasks"]] == [t["prompt_tt"] for t in data2["tasks"]]
@@ -186,7 +190,7 @@ class TestConstructorAndAssignmentsAPI:
         res = await client.post("/api/v1/constructor/tests", json=assemble_payload)
         assert res.status_code == 201
         bundle = res.json()
-        
+
         assignment_id = bundle["assignment_id"]
         assert bundle["total_variants"] == 2
         assert len(bundle["variants"]) == 2
@@ -228,11 +232,14 @@ class TestConstructorAndAssignmentsAPI:
     @pytest.mark.asyncio
     async def test_verify_answer_endpoint(self, client: AsyncClient):
         # 1. Correct answer
-        res_ok = await client.post("/api/v1/constructor/verify-answer", json={
-            "expected_answer": "КИТАПКА",
-            "student_answer": "КИТАПКА",
-            "cell_count": 8,
-        })
+        res_ok = await client.post(
+            "/api/v1/constructor/verify-answer",
+            json={
+                "expected_answer": "КИТАПКА",
+                "student_answer": "КИТАПКА",
+                "cell_count": 8,
+            },
+        )
         assert res_ok.status_code == 200
         data_ok = res_ok.json()
         assert data_ok["is_correct"] is True
@@ -240,11 +247,14 @@ class TestConstructorAndAssignmentsAPI:
         assert len(data_ok["cells"]) == 8
 
         # 2. Wrong answer (voicing mistake)
-        res_wrong = await client.post("/api/v1/constructor/verify-answer", json={
-            "expected_answer": "КИТАПКА",
-            "student_answer": "КИТАПГА",
-            "cell_count": 8,
-        })
+        res_wrong = await client.post(
+            "/api/v1/constructor/verify-answer",
+            json={
+                "expected_answer": "КИТАПКА",
+                "student_answer": "КИТАПГА",
+                "cell_count": 8,
+            },
+        )
         assert res_wrong.status_code == 200
         data_wrong = res_wrong.json()
         assert data_wrong["is_correct"] is False
@@ -319,4 +329,3 @@ class TestConstructorAndAssignmentsAPI:
         assert res_cyr.status_code == 201
         assert res_cyr.json()["expected_answer"] == "Б"
         assert res_cyr.json()["task_type"] == "find_error_sentence"
-

@@ -1,29 +1,31 @@
-import sys
-import os
-import time
+import io
 import json
-import random
+import os
+import sys
+import time
 from pathlib import Path
-
-sys.stdout.reconfigure(encoding='utf-8', line_buffering=True)
 
 import cv2
 import numpy as np
-from PIL import Image
 import torch
 import torch.nn as nn
+from torch.optim.adamw import AdamW
+from torch.optim.lr_scheduler import CosineAnnealingLR
 from torch.utils.data import DataLoader
 
+from finetune_advanced_pipeline import (
+    AdvancedRealDataset,
+    load_real_uppercase_dataset,
+)
 from tatar_ocr_augmentation import (
     TATAR_UPPERCASE,
     get_available_fonts,
 )
 from tatar_ocr_dataset import TatarOCRNet
 from train_tatar_ocr import CachedAugmentedDataset
-from finetune_advanced_pipeline import (
-    AdvancedRealDataset,
-    load_real_uppercase_dataset,
-)
+
+if isinstance(sys.stdout, io.TextIOWrapper):
+    sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
 
 
 def run_finetuning_uppercase(
@@ -44,7 +46,7 @@ def run_finetuning_uppercase(
 
     # 1. Load Real Dataset
     train_samples, val_samples = load_real_uppercase_dataset()
-    print(f"Loaded Real Handwriting Dataset (39 classes):")
+    print("Loaded Real Handwriting Dataset (39 classes):")
     print(f"  • Real Train Samples:      {len(train_samples)} (advanced dynamic augmentation)")
     print(f"  • Real Validation Samples: {len(val_samples)} (held-out test set)")
 
@@ -56,7 +58,9 @@ def run_finetuning_uppercase(
 
     # 2. Synthetic Regularization Dataset (Joint Regularization to prevent catastrophic forgetting)
     all_fonts, font_weights = get_available_fonts()
-    synth_train_ds = CachedAugmentedDataset(chars, all_fonts, font_weights, epoch_size=len(train_samples), is_train=True)
+    synth_train_ds = CachedAugmentedDataset(
+        chars, all_fonts, font_weights, epoch_size=len(train_samples), is_train=True
+    )
     synth_loader = DataLoader(synth_train_ds, batch_size=batch_size, shuffle=True, drop_last=False)
 
     # 3. Model Architecture & Load Base Checkpoint
@@ -84,8 +88,8 @@ def run_finetuning_uppercase(
 
     # 4. Fine-Tuning with Joint Regularization & Cosine Annealing
     criterion = nn.CrossEntropyLoss()
-    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-6)
+    optimizer = AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
+    scheduler = CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-6)  # type: ignore[arg-type]  # torch 2.4.1 unannotated eta_min=0
 
     print("=" * 70, flush=True)
     hdr = f"{'Epoch':^7} | {'Train Loss':^10} | {'Train Acc':^10} | {'Val Loss':^10} | {'Val Acc':^10} | {'Elapsed':^9}"
@@ -121,7 +125,7 @@ def run_finetuning_uppercase(
             optimizer.step()
 
             t_loss += loss.item() * len(y_real)
-            preds = logits[:len(y_real)].argmax(dim=1)
+            preds = logits[: len(y_real)].argmax(dim=1)
             t_corr += (preds == y_real.to(device)).sum().item()
             t_tot += len(y_real)
 
@@ -155,13 +159,22 @@ def run_finetuning_uppercase(
         best_star = " [BEST]" if is_best else ""
         row = f"{ep:^7d} | {ep_t_loss:^10.4f} | {ep_t_acc:^9.2f}% | {ep_v_loss:^10.4f} | {ep_v_acc:^9.2f}% | {elapsed:^7.1f}s{best_star}"
         print(row, flush=True)
-        history.append({
-            "epoch": ep, "train_loss": ep_t_loss, "train_acc": ep_t_acc,
-            "val_loss": ep_v_loss, "val_acc": ep_v_acc, "elapsed_s": elapsed
-        })
+        history.append(
+            {
+                "epoch": ep,
+                "train_loss": ep_t_loss,
+                "train_acc": ep_t_acc,
+                "val_loss": ep_v_loss,
+                "val_acc": ep_v_acc,
+                "elapsed_s": elapsed,
+            }
+        )
 
     print("=" * 70, flush=True)
-    print(f"Fine-tuning complete in {(time.time() - t_start)/60:.2f} mins! Best Real Val Acc: {best_val_acc:.2f}%\n", flush=True)
+    print(
+        f"Fine-tuning complete in {(time.time() - t_start) / 60:.2f} mins! Best Real Val Acc: {best_val_acc:.2f}%\n",
+        flush=True,
+    )
 
     # Step C: Deep verification on real validation set
     model.load_state_dict(torch.load(save_path, weights_only=True))
@@ -196,14 +209,16 @@ def run_finetuning_uppercase(
     # Detailed Tatar specific letters
     priority_letters = ["Ә", "Җ", "Ң", "Ө", "Ү", "Һ", "Щ", "Ц", "Ч", "Ш", "Д", "Ю", "Б", "Э"]
     print("--- Detailed Accuracy for Key & Difficult Tatar Letters ---", flush=True)
-    hdr_p = f"{'Letter':^8} | {'Unicode':^8} | {'Baseline Acc':^14} | {'Fine-Tuned Acc':^16} | {'Gain':^8} | {'Count':^8}"
+    hdr_p = (
+        f"{'Letter':^8} | {'Unicode':^8} | {'Baseline Acc':^14} | {'Fine-Tuned Acc':^16} | {'Gain':^8} | {'Count':^8}"
+    )
     print(hdr_p, flush=True)
     print("-" * 75, flush=True)
 
     per_char_metrics = {}
     for ch in priority_letters:
         cls_idx = chars.index(ch)
-        mask = (fin_targets == cls_idx)
+        mask = fin_targets == cls_idx
         if mask.sum() > 0:
             b_acc = (base_preds[mask] == base_targets[mask]).mean() * 100.0
             f_acc = (fin_preds[mask] == fin_targets[mask]).mean() * 100.0
@@ -212,14 +227,14 @@ def run_finetuning_uppercase(
                 "baseline_acc": round(float(b_acc), 2),
                 "finetuned_acc": round(float(f_acc), 2),
                 "gain": round(float(gain), 2),
-                "count": int(mask.sum())
+                "count": int(mask.sum()),
             }
             row_p = f"   '{ch}'   | U+{ord(ch):04X} | {b_acc:12.2f}% | {f_acc:14.2f}% | {gain:+6.2f}% | {mask.sum():6d}"
             print(row_p, flush=True)
 
     # Step D: Test on 6-cell strip
     print("\n--- Evaluating on 6-Cell Photo Strip (Ә, А, Б, Җ, Щ, Ч) ---", flush=True)
-    ascii_names = {1: ('Ae', 'Ә'), 2: ('A', 'А'), 3: ('B', 'Б'), 4: ('Zh', 'Җ'), 5: ('Shch', 'Щ'), 6: ('Ch', 'Ч')}
+    ascii_names = {1: ("Ae", "Ә"), 2: ("A", "А"), 3: ("B", "Б"), 4: ("Zh", "Җ"), 5: ("Shch", "Щ"), 6: ("Ch", "Ч")}
     strip2_results = []
     strip2_correct = 0
     for cid in range(1, 7):
@@ -227,20 +242,34 @@ def run_finetuning_uppercase(
         cpath = f"dataset/six_cells_test/cell_{cid}_{fname}.png"
         if os.path.exists(cpath):
             img = cv2.imread(cpath, cv2.IMREAD_GRAYSCALE)
+            if img is None:
+                raise FileNotFoundError(f"Could not read image: {cpath}")
             img_64 = cv2.resize(img, (64, 64))
             t = (torch.from_numpy(img_64.astype(np.float32) / 255.0).unsqueeze(0).unsqueeze(0) - 0.5) / 0.5
             with torch.no_grad():
                 probs = torch.softmax(model(t), dim=1)[0]
-            top_idx = probs.argmax().item()
+            top_idx = int(probs.argmax().item())
             top_char = chars[top_idx]
             conf = probs.max().item() * 100.0
             exp_conf = probs[chars.index(exp)].item() * 100.0
-            is_match = (top_char == exp)
+            is_match = top_char == exp
             if is_match:
                 strip2_correct += 1
             status = "[MATCH]" if is_match else "[FLAG]"
-            print(f"  Cell {cid} (Expected '{exp}'): Pred -> '{top_char}' ({conf:5.1f}%) | Confidence on '{exp}': {exp_conf:5.1f}% {status}", flush=True)
-            strip2_results.append({"cell": cid, "expected": exp, "pred": top_char, "conf": round(conf, 2), "exp_conf": round(exp_conf, 2), "match": is_match})
+            print(
+                f"  Cell {cid} (Expected '{exp}'): Pred -> '{top_char}' ({conf:5.1f}%) | Confidence on '{exp}': {exp_conf:5.1f}% {status}",
+                flush=True,
+            )
+            strip2_results.append(
+                {
+                    "cell": cid,
+                    "expected": exp,
+                    "pred": top_char,
+                    "conf": round(conf, 2),
+                    "exp_conf": round(exp_conf, 2),
+                    "match": is_match,
+                }
+            )
 
     report = {
         "summary": {
@@ -251,11 +280,11 @@ def run_finetuning_uppercase(
             "finetuned_real_accuracy": round(post_top1, 2),
             "accuracy_gain": round(post_top1 - baseline_top1, 2),
             "top3_accuracy": round(post_top3, 2),
-            "strip2_score": f"{strip2_correct}/6"
+            "strip2_score": f"{strip2_correct}/6",
         },
         "priority_letters": per_char_metrics,
         "strip2_predictions": strip2_results,
-        "history": history
+        "history": history,
     }
 
     report_path = "models/finetuned_uppercase39_report.json"
@@ -266,6 +295,6 @@ def run_finetuning_uppercase(
     print(f"✓ Saved evaluation report to: {report_path}")
     return report
 
+
 if __name__ == "__main__":
     run_finetuning_uppercase()
-

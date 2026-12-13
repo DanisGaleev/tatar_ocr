@@ -1,0 +1,27 @@
+{
+  "exclude": [
+    "**/__pycache__",
+    ".venv",
+    ".native_deps",
+    ".worktrees",
+    "native",
+    "dataset",
+    "realdataset",
+    "output",
+    "samples",
+    "training_logs",
+    "__marimo__",
+    "harness"
+  ],
+  "extraPaths": [
+    "backend",
+    "."
+  ],
+  "venvPath": ".",
+  "venv": ".venv",
+  "pythonVersion": "3.12",
+  "pythonPlatform": "All",
+  "typeCheckingMode": "basic",
+  "reportMissingImports": "warning",
+  "reportMissingModuleSource": "none"
+}

@@ -1,13 +1,13 @@
 import random
-from typing import Optional, List, Dict, Any
+from typing import Any
+
 from app.generators.base import BaseTaskGenerator, TaskDraft
+from app.generators.lexicon import PLURAL_STEMS as DEFAULT_PLURAL_STEMS
 from app.generators.phonetics import (
-    inflect_plural,
     clean_word,
     get_plural_suffix,
+    inflect_plural,
 )
-from app.generators.lexicon import PLURAL_STEMS as DEFAULT_PLURAL_STEMS
-
 
 
 class PluralAffixesGenerator(BaseTaskGenerator):
@@ -25,19 +25,19 @@ class PluralAffixesGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
-        stems: Optional[List[str]] = None,
+        seed: int | None = None,
+        stems: list[str] | None = None,
         grade_level: int = 5,
         **kwargs: Any,
     ) -> TaskDraft:
         rng = random.Random(seed) if seed is not None else random.Random()
         stem_pool = stems or DEFAULT_PLURAL_STEMS
         chosen_stem = rng.choice(stem_pool)
-        
+
         expected_answer = inflect_plural(chosen_stem)
         suffix = get_plural_suffix(chosen_stem)
         prompt = f"Сүзгә күплек сан кушымчасын ялгагыз: {chosen_stem} ->"
-        
+
         cell_count = max(8, len(expected_answer))
         if cell_count > 12:
             raise ValueError(f"Generated answer '{expected_answer}' exceeds maximum A4 cell limit (12).")
@@ -61,14 +61,14 @@ class PluralAffixesGenerator(BaseTaskGenerator):
         self,
         stem: str,
         grade_level: int = 5,
-        custom_prompt: Optional[str] = None,
+        custom_prompt: str | None = None,
         **kwargs: Any,
     ) -> TaskDraft:
         clean_s = clean_word(stem)
         expected_answer = inflect_plural(clean_s)
         suffix = get_plural_suffix(clean_s)
         prompt = custom_prompt or f"Сүзгә күплек сан кушымчасын ялгагыз: {clean_s} ->"
-        
+
         cell_count = max(8, len(expected_answer))
         if cell_count > 12:
             raise ValueError(f"Generated answer '{expected_answer}' exceeds maximum A4 cell limit (12).")

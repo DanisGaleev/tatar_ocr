@@ -94,3 +94,92 @@ explicit = true
 [tool.uv.sources]
 torchvision = { index = "pytorch-cpu" }
 torch = { index = "pytorch-cpu" }
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.6",
+    "pre-commit>=4.7.0",
+    "pyright>=1.1.414",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+exclude = [
+    ".git",
+    ".venv",
+    ".native_deps",
+    ".worktrees",
+    "native/build",
+    "dataset",
+    "realdataset",
+    "output",
+    "samples",
+    "training_logs",
+    "__marimo__",
+    "__pycache__",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",      # pycodestyle errors
+    "F",      # Pyflakes
+    "W",      # pycodestyle warnings
+    "I",      # isort (import sorting)
+    "B",      # flake8-bugbear
+    "UP",     # pyupgrade (Python 3.12+ idioms)
+    "SIM",    # flake8-simplify
+    "C901",   # McCabe cyclomatic complexity
+    "PLR0912", # too many branches
+    "PLR0913", # too many function arguments
+    "PLR0915", # too many statements
+]
+ignore = [
+    "E501", # handled by formatter; preserves long Tatar lexicon/prompt strings
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
+
+[tool.ruff.lint.pylint]
+max-branches = 15
+max-args = 7
+max-statements = 60
+
+[tool.ruff.lint.per-file-ignores]
+# E2E/integration tests legitimately contain multi-step scenarios
+"backend/tests/**/*.py" = ["C901", "PLR0912", "PLR0913", "PLR0915"]
+# Legacy ML training, augmentation, and offline utility scripts
+"v3/*.py" = ["C901", "PLR0912", "PLR0913", "PLR0915"]
+"*.py" = ["C901", "PLR0912", "PLR0913", "PLR0915"]
+# Legacy backend complexity baseline (ratcheted against further growth in test_architecture.py)
+"backend/app/generators/checker.py" = ["C901", "PLR0912", "PLR0915"]
+"backend/app/generators/pdf_blank.py" = ["C901", "PLR0912", "PLR0913", "PLR0915"]
+"backend/app/generators/registry.py" = ["PLR0913"]
+"backend/app/routers/analytics.py" = ["C901", "PLR0912", "PLR0915"]
+"backend/app/routers/submissions.py" = ["PLR0913"]
+"backend/app/services/blank_recognition_service.py" = ["PLR0913", "PLR0915"]
+"backend/app/services/task_extractor/service.py" = ["C901", "PLR0912", "PLR0915"]
+"backend/app/services/task_extractor/yandex_gpt.py" = ["C901", "PLR0912", "PLR0915"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = [
+    "fastapi.Depends",
+    "fastapi.params.Depends",
+    "fastapi.Query",
+    "fastapi.Header",
+    "fastapi.Path",
+    "fastapi.Body",
+    "fastapi.File",
+    "fastapi.Form",
+    "fastapi.Cookie",
+    "fastapi.Security",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "v3"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "auto"

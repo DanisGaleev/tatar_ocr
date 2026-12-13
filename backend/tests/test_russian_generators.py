@@ -1,47 +1,47 @@
-import re
 import random
+import re
+
 import pytest
 
-from app.generators.phonetics import PhoneticsError
-from app.generators.checker import normalize_char, verify_question_cells, verify_test_submission, GradingScale
+from app.generators.checker import normalize_char, verify_question_cells
 from app.generators.pdf_blank import render_blank_pdf
+from app.generators.phonetics import PhoneticsError
 from app.generators.registry import registry
 from app.generators.russian import (
-    RUSSIAN_UPPERCASE_33,
     TATAR_ONLY_LETTERS,
-    clean_russian_word,
-    mask_orthogram_combination,
-    analyze_russian_phonetics,
-    RuOrthogramCombinationsGenerator,
-    RuUnstressedVowelGenerator,
-    RuPairedConsonantGenerator,
-    RuUnpronounceableConsonantGenerator,
-    RuSoftHardSignGenerator,
+    RuAntonymsGenerator,
     RuDictionaryWordsGenerator,
+    RuNounCaseGenerator,
     RuNounGenderGenerator,
     RuNounNumberGenerator,
-    RuPartsOfSpeechGenerator,
-    RuNounCaseGenerator,
-    RuAntonymsGenerator,
-    RuSynonymsGenerator,
-    RuPhoneticsGenerator,
     RuOddOneOutGenerator,
+    RuOrthogramCombinationsGenerator,
+    RuPairedConsonantGenerator,
+    RuPartsOfSpeechGenerator,
+    RuPhoneticsGenerator,
+    RuSoftHardSignGenerator,
+    RuSynonymsGenerator,
+    RuUnpronounceableConsonantGenerator,
+    RuUnstressedVowelGenerator,
+    analyze_russian_phonetics,
+    clean_russian_word,
+    mask_orthogram_combination,
 )
 from app.generators.russian.lexicon import (
-    ORTHOGRAM_COMBINATION_WORDS,
-    UNSTRESSED_VOWEL_ITEMS,
-    PAIRED_CONSONANT_ITEMS,
-    UNPRONOUNCEABLE_CONSONANT_ITEMS,
-    SOFT_HARD_SIGN_ITEMS,
     DICTIONARY_WORDS_ITEMS,
+    NOUN_CASE_ITEMS,
     NOUN_GENDER_ITEMS,
     NOUN_NUMBER_ITEMS,
+    ODD_ONE_OUT_GROUPS,
+    ORTHOGRAM_COMBINATION_WORDS,
+    PAIRED_CONSONANT_ITEMS,
     PARTS_OF_SPEECH_ITEMS,
-    NOUN_CASE_ITEMS,
+    PHONETICS_WORD_POOL,
     RU_ANTONYM_PAIRS,
     RU_SYNONYM_SETS,
-    PHONETICS_WORD_POOL,
-    ODD_ONE_OUT_GROUPS,
+    SOFT_HARD_SIGN_ITEMS,
+    UNPRONOUNCEABLE_CONSONANT_ITEMS,
+    UNSTRESSED_VOWEL_ITEMS,
 )
 
 RU_UPPER_PATTERN = re.compile(r"^[А-ЯЁ]+$")
@@ -166,7 +166,9 @@ class TestRussianPhoneticsHelpers:
         # Iotated vowels at start / after vowel / after ъ,ь emit soft [й'], so consonants are NOT all hard
         for iot_word in ("ёжик", "яблоко", "юла", "маяк", "заяц"):
             ai = analyze_russian_phonetics(iot_word)
-            assert ai["all_consonants_hard"] is False, f"{iot_word} contains soft [й'] and cannot be all_consonants_hard"
+            assert ai["all_consonants_hard"] is False, (
+                f"{iot_word} contains soft [й'] and cannot be all_consonants_hard"
+            )
 
         # мяч: м'(soft before я), ч'(always soft) -> all_consonants_soft
         a4 = analyze_russian_phonetics("мяч")

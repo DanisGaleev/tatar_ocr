@@ -2,11 +2,11 @@ import json
 import re
 import unicodedata
 from pathlib import Path
-from typing import List, Dict, Any, Optional, Tuple
+from typing import Any
 
 _SPEC_PATH = Path(__file__).resolve().parents[3] / "pipeline_spec.json"
 try:
-    with open(_SPEC_PATH, "r", encoding="utf-8") as _spec_file:
+    with open(_SPEC_PATH, encoding="utf-8") as _spec_file:
         OCR_ALPHABET_STR: str = json.load(_spec_file)["model"]["alphabet"]
 except Exception:
     OCR_ALPHABET_STR = "АӘБВГДЕЁЖҖЗИЙКЛМНҢОӨПРСТУҮФХҺЦЧШЩЪЫЬЭЮЯ"
@@ -39,9 +39,12 @@ CASE_NAMES = {
     "case_ablative": "Чыгыш",
 }
 
+
 class PhoneticsError(ValueError):
     """Raised when an invalid word stem is provided for phonetic inflection."""
+
     pass
+
 
 def clean_word(word: str) -> str:
     cleaned = unicodedata.normalize("NFC", word).strip()
@@ -72,10 +75,12 @@ def clean_word_for_language(word: str, language: str = "tt") -> str:
     """Validate and trim a word according to the target language ('tt' or 'ru')."""
     if language == "ru":
         from app.generators.russian.phonetics import clean_russian_word
+
         return clean_russian_word(word)
     if language == "tt":
         return clean_word(word)
     raise PhoneticsError(f"Unsupported language '{language}'.")
+
 
 def get_last_vowel(word: str) -> str:
     cleaned = clean_word(word).lower()
@@ -83,6 +88,7 @@ def get_last_vowel(word: str) -> str:
         if char in ALL_VOWELS:
             return char
     raise PhoneticsError(f"Word '{word}' contains no detectable vowels.")
+
 
 def is_front_vowel(word: str) -> bool:
     """
@@ -111,21 +117,15 @@ def is_front_vowel(word: str) -> bool:
         return False
 
     if last_v == "ю":
-        if any(c in FRONT_VOWELS for c in earlier_vowels) and not any(c in BACK_VOWELS for c in earlier_vowels):
-            return True
-        return False
+        return any(c in FRONT_VOWELS for c in earlier_vowels) and not any(c in BACK_VOWELS for c in earlier_vowels)
 
     # In Tatar orthography, 'е' immediately after a back vowel (e.g. каен) represents [йы]/[йɤ]
     if last_v == "е":
-        if last_idx > 0 and cleaned[last_idx - 1] in BACK_VOWELS:
-            return False
-        return True
+        return not (last_idx > 0 and cleaned[last_idx - 1] in BACK_VOWELS)
 
     # Similarly, 'и' preceded by back vowels (e.g. тарих) follows back harmony
     if last_v == "и":
-        if any(c in BACK_VOWELS for c in earlier_vowels):
-            return False
-        return True
+        return not any(c in BACK_VOWELS for c in earlier_vowels)
 
     return False
 
@@ -134,7 +134,7 @@ def get_case_suffix(stem: str, case_code: str) -> str:
     """
     Computes standard Tatar case suffix adhering to vowel harmony and consonant assimilation.
     Correctly handles words ending in soft sign 'ь' (palatalized preceding consonant).
-    
+
     Cases:
       - case_genitive (Иялек): -ның / -нең
       - case_dative (Юнәлеш): -ка / -кә (after voiceless), -га / -гә (others)
@@ -155,34 +155,36 @@ def get_case_suffix(stem: str, case_code: str) -> str:
 
     if case_code == "case_genitive":
         return "нең" if is_front else "ның"
-    
+
     elif case_code == "case_dative":
         if is_voiceless:
             return "кә" if is_front else "ка"
         return "гә" if is_front else "га"
-        
+
     elif case_code == "case_accusative":
         return "не" if is_front else "ны"
-        
+
     elif case_code == "case_locative":
         if is_voiceless:
             return "тә" if is_front else "та"
         return "дә" if is_front else "да"
-        
+
     elif case_code == "case_ablative":
         if is_nasal:
             return "нән" if is_front else "нан"
         if is_voiceless:
             return "тән" if is_front else "тан"
         return "дән" if is_front else "дан"
-        
+
     else:
         raise PhoneticsError(f"Unsupported case code: '{case_code}'")
+
 
 def inflect_case(stem: str, case_code: str) -> str:
     """Inflects stem into given case and returns uppercase result."""
     suffix = get_case_suffix(stem, case_code)
     return (clean_word(stem) + suffix).upper()
+
 
 def get_plural_suffix(stem: str) -> str:
     """
@@ -211,7 +213,8 @@ def inflect_plural(stem: str) -> str:
     suffix = get_plural_suffix(stem)
     return (clean_word(stem) + suffix).upper()
 
-def build_expected_cells(word: str, cell_count: Optional[int] = None) -> List[Dict[str, Any]]:
+
+def build_expected_cells(word: str, cell_count: int | None = None) -> list[dict[str, Any]]:
     """
     Builds the exact cell-by-cell structure for the OCR verification offline bundle.
     Upper-cases letters, determines Unicode code point (e.g. U+041A),
@@ -219,25 +222,15 @@ def build_expected_cells(word: str, cell_count: Optional[int] = None) -> List[Di
     """
     upper_word = word.strip().upper()
     total_cells = cell_count if cell_count and cell_count >= len(upper_word) else len(upper_word)
-    
+
     cells = []
     for idx in range(total_cells):
         if idx < len(upper_word):
             ch = upper_word[idx]
             unicode_hex = f"U+{ord(ch):04X}"
-            cells.append({
-                "index": idx,
-                "char": ch,
-                "unicode": unicode_hex,
-                "is_empty_allowed": False
-            })
+            cells.append({"index": idx, "char": ch, "unicode": unicode_hex, "is_empty_allowed": False})
         else:
-            cells.append({
-                "index": idx,
-                "char": " ",
-                "unicode": "U+0020",
-                "is_empty_allowed": True
-            })
+            cells.append({"index": idx, "char": " ", "unicode": "U+0020", "is_empty_allowed": True})
     return cells
 
 
@@ -254,7 +247,18 @@ def voice_stem_final_consonant(stem: str) -> str:
     return cleaned
 
 
-def get_possessive_suffix(stem: str, person: int = 1, number: str = "sg") -> Tuple[str, str]:
+_POSSESSIVE_CONSONANT_SUFFIXES: dict[bool, dict[int, str]] = {
+    True: {1: "ем", 2: "ең", 3: "е"},
+    False: {1: "ым", 2: "ың", 3: "ы"},
+}
+
+_POSSESSIVE_VOWEL_SUFFIXES: dict[bool, dict[int, str]] = {
+    True: {1: "м", 2: "ң", 3: "се"},
+    False: {1: "м", 2: "ң", 3: "сы"},
+}
+
+
+def get_possessive_suffix(stem: str, person: int = 1, number: str = "sg") -> tuple[str, str]:
     """
     Returns (voiced_stem, suffix) for Tatar possessive category.
     person: 1 (I зат: минем), 2 (II зат: синең), 3 (III зат: аның)
@@ -264,85 +268,39 @@ def get_possessive_suffix(stem: str, person: int = 1, number: str = "sg") -> Tup
         raise PhoneticsError(f"Unsupported number '{number}'; only 'sg' is supported.")
     cleaned = clean_word(stem).lower()
     is_front = is_front_vowel(cleaned)
+    if person not in (1, 2, 3):
+        raise PhoneticsError(f"Unsupported person {person} or number {number}")
     last_char = cleaned[-1]
     ends_in_vowel = last_char in ALL_VOWELS
 
     # Special handling for monosyllabic 'су' and 'аю'
-    if cleaned == "су":
-        if person == 1:
-            return "су", "ым"
-        elif person == 2:
-            return "су", "ың"
-        elif person == 3:
-            return "су", "ы"
-
-    if cleaned == "аю":
-        if person == 1:
-            return "аю", "ым"
-        elif person == 2:
-            return "аю", "ың"
-        elif person == 3:
-            return "аю", "ы"
+    if cleaned in ("су", "аю"):
+        return cleaned, _POSSESSIVE_CONSONANT_SUFFIXES[False][person]
 
     # Special handling for stems ending in -ау / -әү (e.g. тау -> тавым/тавы, сорау -> соравым/соравы)
-    if cleaned.endswith("ау") or cleaned.endswith("әү"):
-        stem_v = cleaned[:-1] + "в"
-        if person == 1:
-            return stem_v, "ем" if is_front else "ым"
-        elif person == 2:
-            return stem_v, "ең" if is_front else "ың"
-        elif person == 3:
-            return stem_v, "е" if is_front else "ы"
+    if cleaned.endswith(("ау", "әү")):
+        return cleaned[:-1] + "в", _POSSESSIVE_CONSONANT_SUFFIXES[is_front][person]
 
     # Special handling for words ending in soft sign 'ь' (e.g. сәгать -> сәгатем, кәгазь -> кәгазем)
     if cleaned.endswith("ь") and len(cleaned) > 1:
-        stem_no_soft = cleaned[:-1]
-        if person == 1:
-            return stem_no_soft, "ем" if is_front else "ым"
-        elif person == 2:
-            return stem_no_soft, "ең" if is_front else "ың"
-        elif person == 3:
-            return stem_no_soft, "е" if is_front else "ы"
+        return cleaned[:-1], _POSSESSIVE_CONSONANT_SUFFIXES[is_front][person]
 
     # Special handling for words ending in 'и' (e.g. әни -> әнисе, ипи -> ипие)
     if last_char == "и":
-        if person == 1:
-            return cleaned, "ем"
-        elif person == 2:
-            return cleaned, "ең"
-        elif person == 3:
-            if cleaned == "ипи":
-                return cleaned, "е"
+        if person == 3 and cleaned != "ипи":
             return cleaned, "се"
+        return cleaned, _POSSESSIVE_CONSONANT_SUFFIXES[True][person]
 
     # Special handling for words ending in 'й' (e.g. өй, ай, чәй)
     # In Tatar orthography, 'й' drops before possessive suffix 'е': өй -> өем, өең, өе; ай -> аем, ае
     if last_char == "й":
-        stem_without_y = cleaned[:-1]
-        if person == 1:
-            return stem_without_y, "ем"
-        elif person == 2:
-            return stem_without_y, "ең"
-        elif person == 3:
-            return stem_without_y, "е"
+        return cleaned[:-1], _POSSESSIVE_CONSONANT_SUFFIXES[True][person]
 
     if ends_in_vowel:
-        if person == 1:
-            return cleaned, "м"
-        elif person == 2:
-            return cleaned, "ң"
-        elif person == 3:
-            return cleaned, "се" if is_front else "сы"
-    else:
-        voiced = _POSSESSIVE_ELISION_STEMS.get(cleaned) or voice_stem_final_consonant(cleaned)
-        if person == 1:
-            return voiced, "ем" if is_front else "ым"
-        elif person == 2:
-            return voiced, "ең" if is_front else "ың"
-        elif person == 3:
-            return voiced, "е" if is_front else "ы"
+        return cleaned, _POSSESSIVE_VOWEL_SUFFIXES[is_front][person]
 
-    raise PhoneticsError(f"Unsupported person {person} or number {number}")
+    voiced = _POSSESSIVE_ELISION_STEMS.get(cleaned) or voice_stem_final_consonant(cleaned)
+    return voiced, _POSSESSIVE_CONSONANT_SUFFIXES[is_front][person]
 
 
 def inflect_possessive(stem: str, person: int = 1, number: str = "sg") -> str:

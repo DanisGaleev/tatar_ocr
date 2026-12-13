@@ -1,47 +1,51 @@
 """
 Tatar OCR Training & Quality Evaluation Script
-Option C: 102 classes, 20 epochs, online realistic augmentation, 
+Option C: 102 classes, 20 epochs, online realistic augmentation,
 validation tracking, comprehensive metrics, and ONNX export.
 """
 
-import sys
-import os
-import time
+import io
 import json
 import random
+import sys
+import time
 from pathlib import Path
 
-# Ensure UTF-8 output on Windows
-sys.stdout.reconfigure(encoding='utf-8')
-
+import numpy as np
 import torch
 import torch.nn as nn
-from torch.utils.data import Dataset, DataLoader
-import numpy as np
-from PIL import Image
+from torch.optim.adamw import AdamW
+from torch.optim.lr_scheduler import CosineAnnealingLR
+from torch.utils.data import DataLoader, Dataset
 
 from tatar_ocr_augmentation import (
     ALL_CHARS,
-    TATAR_UPPERCASE,
-    TATAR_LOWERCASE,
     DIGIT_CHARS,
     PUNCTUATION_CHARS,
+    TATAR_LOWERCASE,
+    TATAR_UPPERCASE,
+    generate_augmented_cell_image,
     get_available_fonts,
     render_base_char,
-    generate_augmented_cell_image,
 )
 from tatar_ocr_dataset import TatarOCRNet
+
+# Ensure UTF-8 output on Windows
+if isinstance(sys.stdout, io.TextIOWrapper):
+    sys.stdout.reconfigure(encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------
 # Dataset with Train / Validation Split & Efficient In-Memory Glyph Cache
 # ---------------------------------------------------------------------------
 
+
 class CachedAugmentedDataset(Dataset):
     """
     High-throughput dataset using in-memory pre-rendered base glyphs
     with on-the-fly realistic augmentation pipelines.
     """
+
     def __init__(self, chars, fonts_dict, font_weights, epoch_size=15606, is_train=True, seed=42):
         self.chars = chars
         self.num_classes = len(chars)
@@ -51,7 +55,7 @@ class CachedAugmentedDataset(Dataset):
         self.font_names = list(fonts_dict.keys())
         self.weights = np.array([font_weights[k] for k in self.font_names], dtype=np.float32)
         self.weights /= self.weights.sum()
-        
+
         # Pre-render clean base glyphs in memory (128x128)
         self.glyph_cache = {}
         for ch in self.chars:
@@ -60,7 +64,7 @@ class CachedAugmentedDataset(Dataset):
                     self.glyph_cache[(ch, fname)] = render_base_char(ch, fpath, canvas_size=128)
                 except Exception:
                     self.glyph_cache[(ch, fname)] = np.full((128, 128), 255, dtype=np.uint8)
-                    
+
         # Fixed random seed sequence for validation reproducibility
         if not self.is_train:
             rng = np.random.RandomState(seed)
@@ -81,7 +85,7 @@ class CachedAugmentedDataset(Dataset):
             fname = np.random.choice(self.font_names, p=self.weights)
             fpath = self.fonts[fname]
             base_img = self.glyph_cache.get((ch, fname))
-            
+
             # Full realistic augmentation training pipeline
             arr = generate_augmented_cell_image(
                 char=ch,
@@ -100,7 +104,7 @@ class CachedAugmentedDataset(Dataset):
             cls_idx, ch, fname = self.fixed_tasks[idx]
             fpath = self.fonts[fname]
             base_img = self.glyph_cache.get((ch, fname))
-            
+
             # Validation pipeline (representative realistic corruption)
             arr = generate_augmented_cell_image(
                 char=ch,
@@ -125,6 +129,7 @@ class CachedAugmentedDataset(Dataset):
 # Training & Verification Runner
 # ---------------------------------------------------------------------------
 
+
 def run_training(
     epochs=20,
     batch_size=64,
@@ -136,23 +141,23 @@ def run_training(
     print("=" * 70)
     print("TATAR OCR TRAINING: OPTION C (102 CLASSES, 20 EPOCHS)")
     print("=" * 70)
-    
+
     # 1. Hardware & Thread Optimization
     torch.set_num_threads(12)
     device = torch.device("cpu")
     print(f"Device: {device} | PyTorch CPU Threads: {torch.get_num_threads()}")
-    
+
     # 2. Fonts & Classes
     all_fonts, font_weights = get_available_fonts()
     chars = ALL_CHARS
     num_classes = len(chars)
     print(f"Total Target Classes: {num_classes}")
     print(f"Loaded Fonts: {len(all_fonts)}")
-    
+
     # 3. Dataset Sizes (85% Train / 15% Validation)
     total_samples = num_classes * samples_per_class  # 102 * 180 = 18,360
-    train_size = int(total_samples * 0.85)           # 15,606
-    val_size = total_samples - train_size             # 2,754
+    train_size = int(total_samples * 0.85)  # 15,606
+    val_size = total_samples - train_size  # 2,754
     print(f"Total dataset budget: {total_samples} samples per epoch")
     print(f"  - Train Set:      {train_size} samples / epoch")
     print(f"  - Validation Set: {val_size} samples (held-out)")
@@ -173,11 +178,11 @@ def run_training(
     # 4. Model Architecture & Optimizer
     model = TatarOCRNet(num_classes=num_classes).to(device)
     total_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    print(f"Model Parameters: {total_params:,} (Weights size: ~{total_params * 4 / (1024*1024):.2f} MB)")
+    print(f"Model Parameters: {total_params:,} (Weights size: ~{total_params * 4 / (1024 * 1024):.2f} MB)")
 
     criterion = nn.CrossEntropyLoss()
-    optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=1e-4)
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-5)
+    optimizer = AdamW(model.parameters(), lr=learning_rate, weight_decay=1e-4)
+    scheduler = CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-5)  # type: ignore[arg-type]  # torch 2.4.1 unannotated eta_min=0
 
     best_val_acc = 0.0
     history = []
@@ -185,12 +190,14 @@ def run_training(
 
     if not eval_only:
         print("\n" + "=" * 70)
-        print(f"{'Epoch':^7} | {'Train Loss':^10} | {'Train Acc':^10} | {'Val Loss':^10} | {'Val Acc':^10} | {'Elapsed':^9}")
+        print(
+            f"{'Epoch':^7} | {'Train Loss':^10} | {'Train Acc':^10} | {'Val Loss':^10} | {'Val Acc':^10} | {'Elapsed':^9}"
+        )
         print("=" * 70)
 
         for epoch in range(1, epochs + 1):
             t0_epoch = time.time()
-            
+
             # --- TRAIN STEP ---
             model.train()
             train_loss, train_correct, train_total = 0.0, 0, 0
@@ -201,7 +208,7 @@ def run_training(
                 loss = criterion(logits, y_b)
                 loss.backward()
                 optimizer.step()
-                
+
                 train_loss += loss.item() * len(y_b)
                 preds = logits.argmax(dim=1)
                 train_correct += (preds == y_b).sum().item()
@@ -228,14 +235,16 @@ def run_training(
             epoch_val_acc = (val_correct / val_total) * 100.0
             elapsed_epoch = time.time() - t0_epoch
 
-            history.append({
-                "epoch": epoch,
-                "train_loss": epoch_train_loss,
-                "train_acc": epoch_train_acc,
-                "val_loss": epoch_val_loss,
-                "val_acc": epoch_val_acc,
-                "elapsed_s": elapsed_epoch,
-            })
+            history.append(
+                {
+                    "epoch": epoch,
+                    "train_loss": epoch_train_loss,
+                    "train_acc": epoch_train_acc,
+                    "val_loss": epoch_val_loss,
+                    "val_acc": epoch_val_acc,
+                    "elapsed_s": elapsed_epoch,
+                }
+            )
 
             is_best = (epoch == 1) or (epoch_val_acc >= best_val_acc)
             if is_best:
@@ -243,25 +252,27 @@ def run_training(
                 torch.save(model.state_dict(), out_path / "best_tatar_ocr_net.pth")
 
             best_marker = " 🌟 BEST" if is_best else ""
-            print(f"{epoch:^7d} | {epoch_train_loss:^10.4f} | {epoch_train_acc:^9.2f}% | {epoch_val_loss:^10.4f} | {epoch_val_acc:^9.2f}% | {elapsed_epoch:^7.1f}s{best_marker}")
+            print(
+                f"{epoch:^7d} | {epoch_train_loss:^10.4f} | {epoch_train_acc:^9.2f}% | {epoch_val_loss:^10.4f} | {epoch_val_acc:^9.2f}% | {elapsed_epoch:^7.1f}s{best_marker}"
+            )
 
     total_training_time = time.time() - start_total_time
     print("=" * 70)
-    print(f"Training Complete in {total_training_time/60:.2f} minutes!")
+    print(f"Training Complete in {total_training_time / 60:.2f} minutes!")
     print(f"Best Validation Accuracy: {best_val_acc:.2f}%")
 
     # Load best checkpoint for final verification
     best_weights_path = out_path / "best_tatar_ocr_net.pth"
     if best_weights_path.exists():
         model.load_state_dict(torch.load(best_weights_path, weights_only=True))
-    
+
     # -----------------------------------------------------------------------
     # 5. Comprehensive Quality Verification Suite
     # -----------------------------------------------------------------------
     print("\n" + "=" * 70)
     print("RUNNING FINAL QUALITY VERIFICATION SUITE")
     print("=" * 70)
-    
+
     model.eval()
     all_preds = []
     all_targets = []
@@ -273,7 +284,7 @@ def run_training(
             x_b, y_b = x_b.to(device), y_b.to(device)
             logits = model(x_b)
             probs = torch.softmax(logits, dim=1)
-            
+
             top3 = torch.topk(probs, k=3, dim=1).indices
             for i in range(len(y_b)):
                 if y_b[i] in top3[i]:
@@ -295,9 +306,7 @@ def run_training(
 
     # Category breakdowns
     categories = {
-        "Tatar Specific (Ә, Ө, Ү, Җ, Ң, Һ + lower)": [
-            "Ә", "Ө", "Ү", "Җ", "Ң", "Һ", "ә", "ө", "ү", "җ", "ң", "һ"
-        ],
+        "Tatar Specific (Ә, Ө, Ү, Җ, Ң, Һ + lower)": ["Ә", "Ө", "Ү", "Җ", "Ң", "Һ", "ә", "ө", "ү", "җ", "ң", "һ"],
         "Standard Tatar Uppercase": TATAR_UPPERCASE,
         "Standard Tatar Lowercase": TATAR_LOWERCASE,
         "Digits (0-9)": DIGIT_CHARS,
@@ -320,7 +329,7 @@ def run_training(
     print("\n--- Individual Accuracy for Special Tatar Letters ---")
     for sc in special_chars:
         sc_idx = chars.index(sc)
-        mask = (all_targets == sc_idx)
+        mask = all_targets == sc_idx
         if mask.sum() > 0:
             sc_acc = (all_preds[mask] == all_targets[mask]).mean() * 100.0
             special_tatar_acc[sc] = round(float(sc_acc), 2)
@@ -332,7 +341,11 @@ def run_training(
     flag_stats = {}
     for th in thresholds:
         accepted_mask = all_confidences >= th
-        acc_at_th = (all_preds[accepted_mask] == all_targets[accepted_mask]).mean() * 100.0 if accepted_mask.sum() > 0 else 100.0
+        acc_at_th = (
+            (all_preds[accepted_mask] == all_targets[accepted_mask]).mean() * 100.0
+            if accepted_mask.sum() > 0
+            else 100.0
+        )
         flagged_ratio = (1.0 - accepted_mask.mean()) * 100.0
         flag_stats[f"Threshold_{th}"] = {
             "Accuracy_On_Accepted": round(float(acc_at_th), 2),
@@ -344,7 +357,7 @@ def run_training(
     print("\n--- Exporting Deployable Weights & Mobile ONNX Model ---")
     weights_path = out_path / "best_tatar_ocr_net.pth"
     if weights_path.exists():
-        print(f"  ✓ Saved PyTorch weights: {weights_path} ({weights_path.stat().st_size / (1024*1024):.2f} MB)")
+        print(f"  ✓ Saved PyTorch weights: {weights_path} ({weights_path.stat().st_size / (1024 * 1024):.2f} MB)")
 
     try:
         onnx_path = out_path / "tatar_ocr_net.onnx"
@@ -358,7 +371,7 @@ def run_training(
             dynamic_axes={"cell_image": {0: "batch_size"}, "class_logits": {0: "batch_size"}},
             opset_version=14,
         )
-        print(f"  ✓ Exported mobile ONNX model: {onnx_path} ({onnx_path.stat().st_size / (1024*1024):.2f} MB)")
+        print(f"  ✓ Exported mobile ONNX model: {onnx_path} ({onnx_path.stat().st_size / (1024 * 1024):.2f} MB)")
     except Exception as e:
         print(f"  ℹ Note: ONNX export skipped ({e}). PyTorch model weights are fully saved and ready.")
 
@@ -382,7 +395,7 @@ def run_training(
         "confidence_calibration": flag_stats,
         "history": history,
     }
-    
+
     with open(out_path / "evaluation_report.json", "w", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=2)
     print(f"  ✓ Evaluation report written to: {out_path / 'evaluation_report.json'}")
@@ -393,6 +406,7 @@ def run_training(
 
 if __name__ == "__main__":
     import argparse
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--batch-size", type=int, default=64)

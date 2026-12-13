@@ -1,21 +1,22 @@
 import random
-from typing import Optional, List, Dict, Any, Tuple
+from typing import Any
+
 from app.generators.base import BaseTaskGenerator, TaskDraft
+from app.generators.lexicon import (
+    ADJECTIVE_STEMS,
+    NOUN_STEMS,
+    NUMERAL_STEMS,
+    VERB_STEMS,
+)
 from app.generators.phonetics import (
     CASE_NAMES,
     clean_word,
-    inflect_possessive,
-    inflect_possessive_case,
-    inflect_verb_negation,
-    inflect_verb_imperative,
     inflect_comparative,
     inflect_ordinal_numeral,
-)
-from app.generators.lexicon import (
-    NOUN_STEMS,
-    VERB_STEMS,
-    ADJECTIVE_STEMS,
-    NUMERAL_STEMS,
+    inflect_possessive,
+    inflect_possessive_case,
+    inflect_verb_imperative,
+    inflect_verb_negation,
 )
 
 PERSON_LABELS = {
@@ -24,11 +25,11 @@ PERSON_LABELS = {
     3: "III зат (аның)",
 }
 
-_VALID_POSSESSIVE_CASE_COMBOS: List[Tuple[str, int, str]] = [
+_VALID_POSSESSIVE_CASE_COMBOS: list[tuple[str, int, str]] = [
     (stem, p, c)
     for stem in NOUN_STEMS
     for p in (1, 2, 3)
-    for c in CASE_NAMES.keys()
+    for c in CASE_NAMES
     if len(inflect_possessive_case(stem, person=p, case_code=c)) <= 12
 ]
 
@@ -48,9 +49,9 @@ class PossessiveAffixesGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
-        person: Optional[int] = None,
-        stems: Optional[List[str]] = None,
+        seed: int | None = None,
+        person: int | None = None,
+        stems: list[str] | None = None,
         grade_level: int = 6,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -84,18 +85,18 @@ class PossessiveAffixesGenerator(BaseTaskGenerator):
     def generate_batch(
         self,
         count: int,
-        seed: Optional[int] = None,
-        person: Optional[int] = None,
-        stems: Optional[List[str]] = None,
+        seed: int | None = None,
+        person: int | None = None,
+        stems: list[str] | None = None,
         grade_level: int = 6,
         **kwargs: Any,
-    ) -> List[TaskDraft]:
+    ) -> list[TaskDraft]:
         rng = random.Random(seed) if seed is not None else random.Random()
         stem_pool = list(stems or NOUN_STEMS)
         rng.shuffle(stem_pool)
         persons = [person] if person in (1, 2, 3) else [1, 2, 3]
 
-        drafts: List[TaskDraft] = []
+        drafts: list[TaskDraft] = []
         for i in range(count):
             item_seed = rng.randint(0, 10_000_000)
             stem = stem_pool[i % len(stem_pool)]
@@ -137,10 +138,10 @@ class PossessiveCaseGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
-        person: Optional[int] = None,
-        case_code: Optional[str] = None,
-        stems: Optional[List[str]] = None,
+        seed: int | None = None,
+        person: int | None = None,
+        case_code: str | None = None,
+        stems: list[str] | None = None,
         grade_level: int = 7,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -152,8 +153,7 @@ class PossessiveCaseGenerator(BaseTaskGenerator):
             candidates = [
                 (s, p, c)
                 for s, p, c in _VALID_POSSESSIVE_CASE_COMBOS
-                if (person not in (1, 2, 3) or p == person)
-                and (case_code is None or c == case_code)
+                if (person not in (1, 2, 3) or p == person) and (case_code is None or c == case_code)
             ]
             chosen_stem, chosen_person, chosen_case = rng.choice(candidates)
         else:
@@ -188,13 +188,13 @@ class PossessiveCaseGenerator(BaseTaskGenerator):
     def generate_batch(
         self,
         count: int,
-        seed: Optional[int] = None,
-        person: Optional[int] = None,
-        case_code: Optional[str] = None,
-        stems: Optional[List[str]] = None,
+        seed: int | None = None,
+        person: int | None = None,
+        case_code: str | None = None,
+        stems: list[str] | None = None,
         grade_level: int = 7,
         **kwargs: Any,
-    ) -> List[TaskDraft]:
+    ) -> list[TaskDraft]:
         rng = random.Random(seed) if seed is not None else random.Random()
         if case_code is not None and case_code not in CASE_NAMES:
             raise ValueError(f"Unknown case_code '{case_code}'. Must be one of: {list(CASE_NAMES.keys())}")
@@ -203,11 +203,10 @@ class PossessiveCaseGenerator(BaseTaskGenerator):
             candidates = [
                 (s, p, c)
                 for s, p, c in _VALID_POSSESSIVE_CASE_COMBOS
-                if (person not in (1, 2, 3) or p == person)
-                and (case_code is None or c == case_code)
+                if (person not in (1, 2, 3) or p == person) and (case_code is None or c == case_code)
             ]
             rng.shuffle(candidates)
-            drafts: List[TaskDraft] = []
+            drafts: list[TaskDraft] = []
             for i in range(count):
                 item_seed = rng.randint(0, 10_000_000)
                 stem, p, c = candidates[i % len(candidates)]
@@ -269,8 +268,8 @@ class VerbNegationGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
-        stems: Optional[List[str]] = None,
+        seed: int | None = None,
+        stems: list[str] | None = None,
         grade_level: int = 6,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -325,8 +324,8 @@ class VerbImperativeGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
-        stems: Optional[List[str]] = None,
+        seed: int | None = None,
+        stems: list[str] | None = None,
         grade_level: int = 6,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -381,8 +380,8 @@ class ComparativeDegreeGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
-        stems: Optional[List[str]] = None,
+        seed: int | None = None,
+        stems: list[str] | None = None,
         grade_level: int = 6,
         **kwargs: Any,
     ) -> TaskDraft:
@@ -437,8 +436,8 @@ class OrdinalNumeralsGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
-        stems: Optional[List[str]] = None,
+        seed: int | None = None,
+        stems: list[str] | None = None,
         grade_level: int = 6,
         **kwargs: Any,
     ) -> TaskDraft:

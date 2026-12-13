@@ -1,13 +1,13 @@
 import random
-from typing import Optional, List, Dict, Any
+from typing import Any
+
 from app.generators.base import BaseTaskGenerator, TaskDraft
+from app.generators.lexicon import NOUN_STEMS as DEFAULT_NOUN_STEMS
 from app.generators.phonetics import (
     CASE_NAMES,
-    inflect_case,
     clean_word,
-    PhoneticsError,
+    inflect_case,
 )
-from app.generators.lexicon import NOUN_STEMS as DEFAULT_NOUN_STEMS
 
 
 class CaseInflectionGenerator(BaseTaskGenerator):
@@ -25,15 +25,15 @@ class CaseInflectionGenerator(BaseTaskGenerator):
 
     def generate(
         self,
-        seed: Optional[int] = None,
-        case_code: Optional[str] = None,
-        stems: Optional[List[str]] = None,
+        seed: int | None = None,
+        case_code: str | None = None,
+        stems: list[str] | None = None,
         grade_level: int = 7,
         **kwargs: Any,
     ) -> TaskDraft:
         rng = random.Random(seed) if seed is not None else random.Random()
         stem_pool = stems or DEFAULT_NOUN_STEMS
-        
+
         available_cases = list(CASE_NAMES.keys())
         if case_code is not None:
             if case_code not in CASE_NAMES:
@@ -42,11 +42,11 @@ class CaseInflectionGenerator(BaseTaskGenerator):
         else:
             chosen_case = rng.choice(available_cases)
         chosen_stem = rng.choice(stem_pool)
-        
+
         expected_answer = inflect_case(chosen_stem, chosen_case)
         case_name = CASE_NAMES[chosen_case]
         prompt = f"Куегыз сүзне {case_name.lower()} килешендә: {chosen_stem} ->"
-        
+
         cell_count = max(8, len(expected_answer))
         if cell_count > 12:
             raise ValueError(f"Generated answer '{expected_answer}' exceeds maximum A4 cell limit (12).")
@@ -69,12 +69,12 @@ class CaseInflectionGenerator(BaseTaskGenerator):
     def generate_batch(
         self,
         count: int,
-        seed: Optional[int] = None,
-        case_code: Optional[str] = None,
-        stems: Optional[List[str]] = None,
+        seed: int | None = None,
+        case_code: str | None = None,
+        stems: list[str] | None = None,
         grade_level: int = 7,
         **kwargs: Any,
-    ) -> List[TaskDraft]:
+    ) -> list[TaskDraft]:
         rng = random.Random(seed) if seed is not None else random.Random()
         stem_pool = list(stems or DEFAULT_NOUN_STEMS)
         rng.shuffle(stem_pool)
@@ -85,8 +85,8 @@ class CaseInflectionGenerator(BaseTaskGenerator):
             available_cases = [case_code]
         else:
             available_cases = list(CASE_NAMES.keys())
-        
-        drafts: List[TaskDraft] = []
+
+        drafts: list[TaskDraft] = []
         for i in range(count):
             item_seed = rng.randint(0, 10_000_000)
             stem = stem_pool[i % len(stem_pool)]
@@ -98,7 +98,7 @@ class CaseInflectionGenerator(BaseTaskGenerator):
                 grade_level=grade_level,
             )
             drafts.append(draft)
-            
+
         return drafts
 
     def create_custom(
@@ -106,17 +106,17 @@ class CaseInflectionGenerator(BaseTaskGenerator):
         stem: str,
         case_code: str,
         grade_level: int = 7,
-        custom_prompt: Optional[str] = None,
+        custom_prompt: str | None = None,
         **kwargs: Any,
     ) -> TaskDraft:
         clean_s = clean_word(stem)
         if case_code not in CASE_NAMES:
             raise ValueError(f"Unknown case_code '{case_code}'. Must be one of: {list(CASE_NAMES.keys())}")
-        
+
         expected_answer = inflect_case(clean_s, case_code)
         case_name = CASE_NAMES[case_code]
         prompt = custom_prompt or f"Куегыз сүзне {case_name.lower()} килешендә: {clean_s} ->"
-        
+
         cell_count = max(8, len(expected_answer))
         if cell_count > 12:
             raise ValueError(f"Generated answer '{expected_answer}' exceeds maximum A4 cell limit (12).")
