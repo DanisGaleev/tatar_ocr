@@ -10,3 +10,4 @@ These files are the canonical **living specifications** of `tatar_ocr`. Every St
 | **OCR Pipeline Algorithms** | [`docs/PIPELINE.md`](../PIPELINE.md) | Model v4 choice, 7-stage rectification/cell-extraction/inference pipeline |
 | **OCR Metrics & Calibration** | [`docs/ocr_metrics_specification.md`](../ocr_metrics_specification.md) | `Acc_char`, `CER`, `R_Tatar`, `FEM`, `FFM`, `ZTSR`, `FAR`, `HCER` |
 | **Backend Config & Env** | [`backend/app/core/config.py`](../../backend/app/core/config.py) | Runtime settings and physical A4 template constants |
+| **Architecture & Reuse Map** | [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md) | Subsystems, layer DAG (`ADR-0005`), module layout, and public reusable capability registry |
